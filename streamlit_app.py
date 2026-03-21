@@ -183,7 +183,7 @@ try:
     api_data["/api/dashboard/deals"] = get_deals_drilldown(
         owner=None, product=None, stage=None, year_month=None,
         is_closed_won=None, is_open=None, year=None,
-        sort_by="stage", limit=100, db=db,
+        sort_by="stage", limit=0, db=db,
     )
 
     # growth API (try)

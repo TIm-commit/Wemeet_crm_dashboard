@@ -562,7 +562,10 @@ def get_deals_drilldown(
         "stage": StgDeal.stage_order.asc(),
     }
     q = q.order_by(sort_map.get(sort_by, StgDeal.stage_order.asc()), StgDeal.amount.desc())
-    deals = q.limit(limit).all()
+    if limit > 0:
+        deals = q.limit(limit).all()
+    else:
+        deals = q.all()
 
     # 실제 전환율 계산 (전사 기준)
     target_year_val = year or datetime.now().year
