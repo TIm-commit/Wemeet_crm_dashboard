@@ -146,21 +146,22 @@ db = SessionLocal()
 
 try:
     # 모든 API 응답을 dict로 수집
+    # 주의: FastAPI Query() 기본값 대신 명시적으로 None 전달
     api_data = {
         "/api/dashboard/summary": get_executive_summary(db=db),
         "/api/dashboard/filter-options": get_filter_options(db=db),
-        "/api/dashboard/monthly-revenue": get_monthly_revenue(db=db),
-        "/api/dashboard/owner-performance": get_owner_performance(db=db),
-        "/api/dashboard/pipeline-funnel": get_pipeline_funnel(db=db),
-        "/api/dashboard/product-revenue": get_product_revenue(db=db),
-        "/api/dashboard/deal-alerts": get_deal_alerts(db=db),
-        "/api/dashboard/owner-expected-revenue": get_owner_expected_revenue(db=db),
+        "/api/dashboard/monthly-revenue": get_monthly_revenue(owner=None, product=None, year=None, db=db),
+        "/api/dashboard/owner-performance": get_owner_performance(year=None, db=db),
+        "/api/dashboard/pipeline-funnel": get_pipeline_funnel(year=None, owner=None, db=db),
+        "/api/dashboard/product-revenue": get_product_revenue(year=None, db=db),
+        "/api/dashboard/deal-alerts": get_deal_alerts(alert_type=None, db=db),
+        "/api/dashboard/owner-expected-revenue": get_owner_expected_revenue(owner=None, year=None, db=db),
         "/api/dashboard/marketing/summary": marketing_summary(db=db),
-        "/api/dashboard/marketing/daily-leads": daily_leads(db=db),
-        "/api/dashboard/marketing/channel-leads": channel_leads(db=db),
-        "/api/dashboard/activity/weekly": weekly_activity(db=db),
-        "/api/dashboard/activity/owner-breakdown": owner_activity_breakdown(db=db),
-        "/api/dashboard/activity/uncontacted-leads": uncontacted_leads(db=db),
+        "/api/dashboard/marketing/daily-leads": daily_leads(year_month=None, source=None, db=db),
+        "/api/dashboard/marketing/channel-leads": channel_leads(year_month=None, db=db),
+        "/api/dashboard/activity/weekly": weekly_activity(owner=None, db=db),
+        "/api/dashboard/activity/owner-breakdown": owner_activity_breakdown(year_week=None, db=db),
+        "/api/dashboard/activity/uncontacted-leads": uncontacted_leads(owner=None, urgent_only=False, limit=0, db=db),
         "/auth/me": {
             "authenticated": True,
             "username": st.session_state.user["username"],
@@ -171,16 +172,19 @@ try:
 
     # 필터 파라미터 조합용 추가 데이터
     for year in [datetime.now().year, datetime.now().year - 1]:
-        key = f"/api/dashboard/monthly-revenue?year={year}"
-        api_data[key] = get_monthly_revenue(year=year, db=db)
-        key = f"/api/dashboard/owner-performance?year={year}"
-        api_data[key] = get_owner_performance(year=year, db=db)
-        key = f"/api/dashboard/pipeline-funnel?year={year}"
-        api_data[key] = get_pipeline_funnel(year=year, db=db)
-        key = f"/api/dashboard/product-revenue?year={year}"
-        api_data[key] = get_product_revenue(year=year, db=db)
-        key = f"/api/dashboard/owner-expected-revenue?year={year}"
-        api_data[key] = get_owner_expected_revenue(year=year, db=db)
+        api_data[f"/api/dashboard/monthly-revenue?year={year}"] = get_monthly_revenue(owner=None, product=None, year=year, db=db)
+        api_data[f"/api/dashboard/owner-performance?year={year}"] = get_owner_performance(year=year, db=db)
+        api_data[f"/api/dashboard/pipeline-funnel?year={year}"] = get_pipeline_funnel(year=year, owner=None, db=db)
+        api_data[f"/api/dashboard/product-revenue?year={year}"] = get_product_revenue(year=year, db=db)
+        api_data[f"/api/dashboard/owner-expected-revenue?year={year}"] = get_owner_expected_revenue(owner=None, year=year, db=db)
+
+    # deals drilldown 기본
+    from app.api.dashboard import get_deals_drilldown
+    api_data["/api/dashboard/deals"] = get_deals_drilldown(
+        owner=None, product=None, stage=None, year_month=None,
+        is_closed_won=None, is_open=None, year=None,
+        sort_by="stage", limit=100, db=db,
+    )
 
     # growth API (try)
     try:
