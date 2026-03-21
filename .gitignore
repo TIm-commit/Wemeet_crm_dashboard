@@ -1,0 +1,27 @@
+# 민감 파일
+.env
+users.yaml
+
+# DB / 백업
+data/
+*.db
+
+# 로그
+logs/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+
+# 테스트 스크립트
+test_*.py
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/

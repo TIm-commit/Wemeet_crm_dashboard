@@ -1,0 +1,249 @@
+"""Marketing & Activity API 엔드포인트 (PRD 3.2.1, 3.2.3)."""
+
+from datetime import datetime, timedelta
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import desc
+from sqlalchemy.orm import Session
+
+from app.db.session import get_db
+from app.models.mart import MartDailyLeads, MartOwnerActivity, MartUncontactedLead
+
+
+def _iso_week_to_display(year_week: str) -> str:
+    """'2026-W12' → '2026-03-W3' (해당 주의 월 + 월내 주차)."""
+    try:
+        parts = year_week.split("-W")
+        year, week = int(parts[0]), int(parts[1])
+        # ISO week의 월요일 날짜 계산
+        jan4 = datetime(year, 1, 4)
+        start = jan4 - timedelta(days=jan4.weekday())
+        monday = start + timedelta(weeks=week - 1)
+        month = monday.month
+        # 월 내 주차 계산
+        first_of_month = monday.replace(day=1)
+        week_in_month = (monday.day - 1) // 7 + 1
+        return f"{year}-{month:02d}-W{week_in_month}"
+    except Exception:
+        return year_week
+
+router = APIRouter(prefix="/api/dashboard", tags=["marketing"])
+
+
+# ═══════════════════════════════════════════════════════════════
+# Marketing (PRD 3.2.1)
+# ═══════════════════════════════════════════════════════════════
+
+
+@router.get("/marketing/summary")
+def marketing_summary(db: Session = Depends(get_db)):
+    """마케팅 KPI 요약."""
+    all_leads = db.query(MartDailyLeads).all()
+    total_leads = sum(r.lead_count for r in all_leads)
+    total_mql = sum(r.mql_count for r in all_leads)
+
+    # 이번 달
+    cm = f"{datetime.now().year}-{datetime.now().month:02d}"
+    mtd = [r for r in all_leads if r.year_month == cm]
+    mtd_leads = sum(r.lead_count for r in mtd)
+    mtd_mql = sum(r.mql_count for r in mtd)
+
+    # 이번 주
+    now = datetime.now()
+    cw = f"{now.isocalendar()[0]}-W{now.isocalendar()[1]:02d}"
+    weekly = [r for r in all_leads if r.year_week == cw]
+    weekly_leads = sum(r.lead_count for r in weekly)
+
+    # 미처리 리드
+    uncontacted = db.query(MartUncontactedLead).count()
+    urgent = db.query(MartUncontactedLead).filter(MartUncontactedLead.is_urgent == True).count()
+
+    return {
+        "total_leads": total_leads,
+        "total_mql": total_mql,
+        "overall_mql_rate": round(total_mql / total_leads * 100, 1) if total_leads else 0,
+        "mtd_leads": mtd_leads,
+        "mtd_mql": mtd_mql,
+        "weekly_leads": weekly_leads,
+        "uncontacted_count": uncontacted,
+        "urgent_count": urgent,
+    }
+
+
+@router.get("/marketing/daily-leads")
+def daily_leads(
+    year_month: str | None = Query(None),
+    source: str | None = Query(None),
+    db: Session = Depends(get_db),
+):
+    """일자별 리드 생성 수."""
+    q = db.query(MartDailyLeads)
+    if year_month:
+        q = q.filter(MartDailyLeads.year_month == year_month)
+    else:
+        # 기본: 최근 3개월
+        q = q.order_by(desc(MartDailyLeads.date_str))
+    if source:
+        q = q.filter(MartDailyLeads.source_label == source)
+
+    rows = q.order_by(MartDailyLeads.date_str).all()
+
+    # 일자별 합산
+    daily: dict[str, dict] = {}
+    for r in rows:
+        d = r.date_str
+        if d not in daily:
+            daily[d] = {"date": d, "lead_count": 0, "mql_count": 0}
+        daily[d]["lead_count"] += r.lead_count
+        daily[d]["mql_count"] += r.mql_count
+
+    return {"data": list(daily.values())}
+
+
+@router.get("/marketing/channel-leads")
+def channel_leads(
+    year_month: str | None = Query(None),
+    db: Session = Depends(get_db),
+):
+    """채널별 리드 생성 수 + MQL 전환율."""
+    q = db.query(MartDailyLeads)
+    if year_month:
+        q = q.filter(MartDailyLeads.year_month == year_month)
+
+    rows = q.all()
+
+    by_channel: dict[str, dict] = {}
+    for r in rows:
+        ch = r.source_label or "(미지정)"
+        if ch not in by_channel:
+            by_channel[ch] = {"source": ch, "lead_count": 0, "mql_count": 0}
+        by_channel[ch]["lead_count"] += r.lead_count
+        by_channel[ch]["mql_count"] += r.mql_count
+
+    result = []
+    for ch in sorted(by_channel.values(), key=lambda x: -x["lead_count"]):
+        ch["mql_rate"] = round(ch["mql_count"] / ch["lead_count"] * 100, 1) if ch["lead_count"] else 0
+        result.append(ch)
+
+    return {"data": result}
+
+
+# ═══════════════════════════════════════════════════════════════
+# Activity (PRD 3.2.3)
+# ═══════════════════════════════════════════════════════════════
+
+
+@router.get("/activity/weekly")
+def weekly_activity(
+    owner: str | None = Query(None),
+    db: Session = Depends(get_db),
+):
+    """주간 담당자별 활동 수 (YYYY-MM-Wn 포맷)."""
+    q = db.query(MartOwnerActivity)
+    if owner:
+        q = q.filter(MartOwnerActivity.owner_name == owner)
+
+    rows = q.order_by(MartOwnerActivity.year_week).all()
+
+    # 주차별 합산
+    weekly: dict[str, dict] = {}
+    for r in rows:
+        w = r.year_week
+        if w not in weekly:
+            weekly[w] = {
+                "year_week": w,
+                "display_week": _iso_week_to_display(w),
+                "meetings": 0, "calls": 0, "total": 0,
+            }
+        weekly[w]["meetings"] += r.meeting_count
+        weekly[w]["calls"] += r.call_count
+        weekly[w]["total"] += r.total_activity
+
+    return {"data": list(weekly.values())}
+
+
+@router.get("/activity/owner-breakdown")
+def owner_activity_breakdown(
+    year_week: str | None = Query(None),
+    db: Session = Depends(get_db),
+):
+    """특정 주차 담당자별 활동 상세 (기간 표시 포함)."""
+    q = db.query(MartOwnerActivity)
+    if year_week:
+        target_week = year_week
+    else:
+        now = datetime.now()
+        target_week = f"{now.isocalendar()[0]}-W{now.isocalendar()[1]:02d}"
+
+    q = q.filter(MartOwnerActivity.year_week == target_week)
+    rows = q.order_by(desc(MartOwnerActivity.total_activity)).all()
+
+    # 조회 기간 계산
+    today = datetime.now().date()
+    date_from = today - timedelta(days=6)
+    period_label = f"{date_from.strftime('%Y-%m-%d')} ~ {today.strftime('%Y-%m-%d')} (D-7)"
+
+    return {
+        "year_week": target_week,
+        "display_week": _iso_week_to_display(target_week),
+        "period": period_label,
+        "data": [
+            {
+                "owner_name": r.owner_name or "(미지정)",
+                "year_week": r.year_week,
+                "meeting_count": r.meeting_count,
+                "call_count": r.call_count,
+                "total_activity": r.total_activity,
+                "call_duration_min": float(r.total_call_duration_min),
+            }
+            for r in rows
+        ],
+    }
+
+
+# ═══════════════════════════════════════════════════════════════
+# 미처리 리드 (핵심 페인포인트)
+# ═══════════════════════════════════════════════════════════════
+
+
+@router.get("/activity/uncontacted-leads")
+def uncontacted_leads(
+    owner: str | None = Query(None),
+    urgent_only: bool = Query(False),
+    limit: int = Query(0, description="0=전체"),
+    db: Session = Depends(get_db),
+):
+    """미처리 리드 리스트 (3일+ 미컨택)."""
+    q = db.query(MartUncontactedLead)
+    if owner:
+        q = q.filter(MartUncontactedLead.owner_name == owner)
+    if urgent_only:
+        q = q.filter(MartUncontactedLead.is_urgent == True)
+
+    total_count = q.count()
+    q = q.order_by(desc(MartUncontactedLead.days_since_created))
+    if limit > 0:
+        q = q.limit(limit)
+    rows = q.all()
+
+    return {
+        "count": len(rows),
+        "total_count": total_count,
+        "data": [
+            {
+                "hs_object_id": r.hs_object_id,
+                "full_name": r.full_name,
+                "email": r.email,
+                "company": r.company,
+                "phone": r.phone,
+                "owner_name": r.owner_name,
+                "lifecyclestage": r.lifecyclestage,
+                "lead_status": r.lead_status,
+                "source": r.original_source_label,
+                "createdate": r.createdate.isoformat() if r.createdate else None,
+                "days_since_created": r.days_since_created,
+                "is_urgent": r.is_urgent,
+            }
+            for r in rows
+        ],
+    }

@@ -1,0 +1,289 @@
+"""증분 동기화 엔진 (PRD 4.4 ~ 4.6).
+
+흐름:
+1. sync_metadata에서 last_successful_sync_at 조회 (커서)
+2. HubSpot Search API 호출 (hs_lastmodifieddate >= 커서)
+3. Raw Layer 테이블에 Upsert (hs_object_id 기준)
+4. archived 레코드 처리
+5. sync_metadata 업데이트
+"""
+
+import logging
+from datetime import datetime, timezone
+from typing import Any
+
+import json
+
+from sqlalchemy import inspect
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.orm import Session
+
+from app.db.session import SessionLocal
+from app.hubspot.client import HubSpotClient
+from app.models.raw import RAW_MODEL_MAP
+from app.models.sync_metadata import SyncMetadata
+
+logger = logging.getLogger(__name__)
+
+
+def _parse_value(value: Any, column_type: str) -> Any:
+    """HubSpot API 응답 값을 SQLAlchemy 컬럼 타입에 맞게 변환."""
+    if value is None or value == "":
+        return None
+
+    if column_type in ("BIGINT", "INTEGER"):
+        try:
+            return int(value)
+        except (ValueError, TypeError):
+            return None
+
+    if column_type in ("NUMERIC", "FLOAT"):
+        try:
+            return float(value)
+        except (ValueError, TypeError):
+            return None
+
+    if column_type == "BOOLEAN":
+        if isinstance(value, bool):
+            return value
+        return str(value).lower() == "true"
+
+    if "TIMESTAMP" in column_type or "DATETIME" in column_type:
+        if isinstance(value, datetime):
+            return value
+        try:
+            # HubSpot은 ISO 8601 또는 밀리초 타임스탬프를 반환
+            if isinstance(value, (int, float)):
+                return datetime.fromtimestamp(value / 1000, tz=timezone.utc)
+            return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except (ValueError, TypeError):
+            return None
+
+    return str(value)
+
+
+def _build_upsert_row(
+    record: dict[str, Any], model_class: type
+) -> dict[str, Any]:
+    """HubSpot API 레코드 1건을 DB row dict로 변환.
+
+    - hs_object_id: PK
+    - raw_properties: 원본 properties 전체를 JSON으로 저장
+    - 나머지: 모델에 정의된 컬럼명과 매칭되는 프로퍼티를 타입 변환하여 매핑
+    """
+    properties = record.get("properties", {})
+    mapper = inspect(model_class)
+
+    row: dict[str, Any] = {
+        "hs_object_id": int(record["id"]),
+        "raw_properties": properties,
+        "is_archived": record.get("archived", False),
+        "synced_at": datetime.now(timezone.utc),
+    }
+
+    for column in mapper.columns:
+        col_name = column.key
+        if col_name in ("hs_object_id", "raw_properties", "is_archived", "synced_at"):
+            continue
+
+        # HubSpot 프로퍼티명과 DB 컬럼명 매칭
+        hs_value = properties.get(col_name)
+        if hs_value is not None:
+            row[col_name] = _parse_value(hs_value, str(column.type))
+
+    return row
+
+
+def _get_or_create_metadata(db: Session, object_type: str) -> SyncMetadata:
+    """sync_metadata 레코드를 조회하거나, 없으면 생성."""
+    meta = db.query(SyncMetadata).filter_by(object_type=object_type).first()
+    if not meta:
+        meta = SyncMetadata(object_type=object_type, status="idle")
+        db.add(meta)
+        db.commit()
+        db.refresh(meta)
+    return meta
+
+
+def _upsert_batch(
+    db: Session, model_class: type, rows: list[dict[str, Any]]
+) -> int:
+    """SQLite ON CONFLICT DO UPDATE로 배치 Upsert 처리.
+
+    PRD 4.3: hs_object_id를 PK로 사용하여 Upsert.
+    PRD 4.6: 동일 레코드에 대해 API 응답의 수정 시각이 로컬 DB보다 앞설 경우에만 업데이트.
+    """
+    if not rows:
+        return 0
+
+    table = model_class.__table__
+
+    # SQLite JSON 컬럼은 dict를 자동 직렬화하지 않으므로 명시적 변환
+    for row in rows:
+        if "raw_properties" in row and isinstance(row["raw_properties"], dict):
+            row["raw_properties"] = json.dumps(row["raw_properties"], ensure_ascii=False)
+
+    total_affected = 0
+    for row in rows:
+        # UPDATE 대상 컬럼 (PK 제외)
+        update_columns = {
+            col.name: getattr(sqlite_insert(table).excluded, col.name)
+            for col in table.columns
+            if col.name != "hs_object_id"
+        }
+
+        stmt = (
+            sqlite_insert(table)
+            .values(row)
+            .on_conflict_do_update(
+                index_elements=["hs_object_id"],
+                set_=update_columns,
+                # Conflict Resolution: API 수정 시각이 로컬보다 최신일 때만 업데이트
+                where=(
+                    table.c.hs_lastmodifieddate.is_(None)
+                    | (
+                        sqlite_insert(table).excluded.hs_lastmodifieddate
+                        > table.c.hs_lastmodifieddate
+                    )
+                ),
+            )
+        )
+        result = db.execute(stmt)
+        total_affected += result.rowcount
+
+    db.commit()
+    return total_affected
+
+
+async def incremental_sync(object_type: str) -> dict[str, Any]:
+    """단일 객체 유형에 대한 증분 동기화 실행.
+
+    핵심 안전 장치:
+    - last_successful_sync_at은 전체 성공 시에만 갱신 (커서 보호)
+    - 실패 시 커서를 건드리지 않아 다음 실행에서 같은 지점부터 재시도
+    - 배치 중간 실패 시 이미 upsert된 데이터는 보존 (멱등성)
+    - DB 에러 시 명시적 rollback
+    """
+    db = SessionLocal()
+    client = HubSpotClient()
+
+    model_class = RAW_MODEL_MAP.get(object_type)
+    if not model_class:
+        raise ValueError(f"Unknown object type: {object_type}")
+
+    meta = _get_or_create_metadata(db, object_type)
+    cursor_before = meta.last_successful_sync_at  # 실패 시 복원용
+
+    # 동기화 시작 표시
+    meta.status = "running"
+    meta.last_error = None
+    db.commit()
+
+    sync_started_at = datetime.now(timezone.utc)
+
+    try:
+        # 1) HubSpot API 호출 (증분 또는 전체)
+        if meta.last_successful_sync_at:
+            logger.info(
+                "[%s] Incremental sync since %s",
+                object_type, meta.last_successful_sync_at.isoformat(),
+            )
+            records = await client.get_recently_modified(
+                object_type, meta.last_successful_sync_at
+            )
+        else:
+            logger.info("[%s] Full sync (first run)", object_type)
+            records = await client.get_all_objects(object_type)
+
+        if not records:
+            logger.info("[%s] No new/modified records found", object_type)
+            meta.status = "idle"
+            meta.last_successful_sync_at = sync_started_at
+            meta.last_sync_count = 0
+            db.commit()
+            return {"object_type": object_type, "synced": 0, "status": "idle"}
+
+        # 2) API 응답을 DB row로 변환
+        rows = [_build_upsert_row(record, model_class) for record in records]
+
+        # 3) 배치 Upsert (500건 단위) — 배치별 커밋으로 부분 성공 보존
+        batch_size = 500
+        total_upserted = 0
+        for i in range(0, len(rows), batch_size):
+            batch = rows[i : i + batch_size]
+            try:
+                upserted = _upsert_batch(db, model_class, batch)
+                total_upserted += upserted
+                logger.info(
+                    "[%s] Upserted batch %d-%d (%d rows affected)",
+                    object_type, i, i + len(batch), upserted,
+                )
+            except Exception as batch_err:
+                db.rollback()
+                logger.error(
+                    "[%s] Batch %d-%d failed: %s (이전 배치까지 %d건 저장됨)",
+                    object_type, i, i + len(batch), str(batch_err), total_upserted,
+                )
+                raise
+
+        # 4) 전체 성공 시에만 커서 갱신
+        meta.status = "idle"
+        meta.last_successful_sync_at = sync_started_at
+        meta.last_sync_count = total_upserted
+        meta.last_error = None
+        db.commit()
+
+        logger.info(
+            "[%s] Sync completed: %d records fetched, %d upserted",
+            object_type, len(records), total_upserted,
+        )
+
+        return {
+            "object_type": object_type,
+            "fetched": len(records),
+            "synced": total_upserted,
+            "status": "idle",
+        }
+
+    except Exception as e:
+        logger.exception("[%s] Sync failed: %s", object_type, str(e))
+        try:
+            db.rollback()
+            # 커서를 실패 전 상태로 복원 (다음 실행에서 같은 지점부터 재시도)
+            meta = _get_or_create_metadata(db, object_type)
+            meta.status = "failed"
+            meta.last_error = str(e)[:2000]
+            meta.last_successful_sync_at = cursor_before  # 커서 보호
+            db.commit()
+        except Exception:
+            logger.exception("[%s] Failed to update metadata after error", object_type)
+        raise
+
+    finally:
+        db.close()
+
+
+async def full_sync(object_type: str) -> dict[str, Any]:
+    """강제 전체 동기화 (커서 리셋 후 실행).
+
+    PRD 4.4 초기 동기화: 모든 과거 데이터를 수집, 최초 1회만 실행.
+    Admin의 Force Sync 버튼에서도 사용.
+    """
+    db = SessionLocal()
+    try:
+        meta = _get_or_create_metadata(db, object_type)
+        meta.last_successful_sync_at = None  # 커서 리셋
+        db.commit()
+    finally:
+        db.close()
+
+    return await incremental_sync(object_type)
+
+
+async def sync_all() -> list[dict[str, Any]]:
+    """모든 객체 유형을 순차적으로 증분 동기화."""
+    results = []
+    for object_type in RAW_MODEL_MAP:
+        result = await incremental_sync(object_type)
+        results.append(result)
+    return results

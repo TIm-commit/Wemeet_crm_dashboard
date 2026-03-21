@@ -1,0 +1,21 @@
+services:
+  dashboard:
+    build: .
+    container_name: hubspot-dashboard
+    ports:
+      - "8000:8000"
+    volumes:
+      # 데이터 영구 저장 (DB, 백업, 로그)
+      - ./data:/app/data
+      - ./logs:/app/logs
+      # 민감 파일은 볼륨 마운트 (이미지에 포함 안 됨)
+      - ./.env:/app/.env:ro
+      - ./users.yaml:/app/users.yaml:ro
+    environment:
+      - DATABASE_URL=sqlite:////app/data/hubspot.db
+    restart: always
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

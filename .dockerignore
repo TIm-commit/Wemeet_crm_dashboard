@@ -1,0 +1,10 @@
+.env
+users.yaml
+data/
+logs/
+__pycache__/
+*.pyc
+.git/
+*.db
+data/backups/
+test_*.py
