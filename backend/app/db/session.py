@@ -15,15 +15,22 @@ if db_url.startswith("sqlite:///"):
 
 engine = create_engine(
     db_url,
-    connect_args={"check_same_thread": False},  # SQLite 멀티스레드 허용
+    connect_args={
+        "check_same_thread": False,
+        "timeout": 30,  # lock 대기 30초
+    },
+    pool_size=1,          # 단일 커넥션 풀 (lock 방지)
+    max_overflow=0,
+    pool_pre_ping=True,
 )
 
 
-# SQLite WAL 모드 + 외래키 활성화
+# SQLite WAL 모드 + busy timeout + 외래키 활성화
 @event.listens_for(engine, "connect")
 def _set_sqlite_pragma(dbapi_conn, connection_record):
     cursor = dbapi_conn.cursor()
     cursor.execute("PRAGMA journal_mode=WAL")
+    cursor.execute("PRAGMA busy_timeout=30000")
     cursor.execute("PRAGMA foreign_keys=ON")
     cursor.close()
 
