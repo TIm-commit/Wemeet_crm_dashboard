@@ -216,12 +216,57 @@ fetch_override = f"""
 // ── Streamlit Cloud: fetch() 오버라이드 (서버에서 미리 조회한 데이터 사용) ──
 const __PRELOADED = {data_json};
 
+// deals 데이터를 클라이언트에서 필터링
+function __filterDeals(params) {{
+    const base = __PRELOADED['/api/dashboard/deals'];
+    if (!base || !base.data) return base || {{}};
+
+    const p = new URLSearchParams(params);
+    let filtered = [...base.data];
+
+    const owner = p.get('owner');
+    const product = p.get('product');
+    const stage = p.get('stage');
+    const yearMonth = p.get('year_month');
+    const isClosedWon = p.get('is_closed_won');
+    const isOpen = p.get('is_open');
+    const year = p.get('year');
+
+    if (owner) {{
+        if (owner === '(미지정)') filtered = filtered.filter(d => !d.owner_name);
+        else filtered = filtered.filter(d => d.owner_name === owner);
+    }}
+    if (product) {{
+        if (product === '(미지정)') filtered = filtered.filter(d => !d.product_type);
+        else filtered = filtered.filter(d => d.product_type === product);
+    }}
+    if (stage) filtered = filtered.filter(d => d.dealstage === stage);
+    if (yearMonth) filtered = filtered.filter(d => d.close_year_month === yearMonth);
+    if (isClosedWon === 'true') filtered = filtered.filter(d => d.dealstage === 'Closed Won');
+    if (isOpen === 'true') filtered = filtered.filter(d => d.dealstage !== 'Closed Won' && d.dealstage !== 'Lost');
+
+    // sort
+    const sortBy = p.get('sort_by') || 'stage';
+    if (sortBy === 'amount') filtered.sort((a, b) => b.amount - a.amount);
+    else if (sortBy === 'closedate') filtered.sort((a, b) => (b.closedate || '').localeCompare(a.closedate || ''));
+
+    return {{ count: filtered.length, conversion_rates: base.conversion_rates || {{}}, data: filtered }};
+}}
+
 const __originalFetch = window.fetch;
 window.fetch = async function(url, options) {{
-    // URL에서 경로 추출
     let path = url;
     if (path.startsWith('http')) {{
         try {{ path = new URL(url).pathname + new URL(url).search; }} catch(e) {{}}
+    }}
+
+    const basePath = path.split('?')[0];
+    const queryStr = path.includes('?') ? path.split('?')[1] : '';
+
+    // deals 요청은 클라이언트 필터링
+    if (basePath === '/api/dashboard/deals') {{
+        const result = __filterDeals(queryStr);
+        return {{ json: async () => result, ok: true, redirected: false, status: 200 }};
     }}
 
     // 정확한 경로 매칭
@@ -229,13 +274,11 @@ window.fetch = async function(url, options) {{
         return {{ json: async () => __PRELOADED[path], ok: true, redirected: false, status: 200 }};
     }}
 
-    // 쿼리 파라미터 없는 기본 경로 매칭
-    const basePath = path.split('?')[0];
+    // 기본 경로 매칭
     if (__PRELOADED[basePath]) {{
         return {{ json: async () => __PRELOADED[basePath], ok: true, redirected: false, status: 200 }};
     }}
 
-    // 매칭 안 되면 빈 응답 (에러 방지)
     console.warn('No preloaded data for:', path);
     return {{ json: async () => ({{}}), ok: true, redirected: false, status: 200 }};
 }};
