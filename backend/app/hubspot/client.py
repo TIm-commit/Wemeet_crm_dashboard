@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """HubSpot CRM API 클라이언트.
 
 - OAuth Bearer 토큰 인증

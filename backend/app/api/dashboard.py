@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """대시보드 API 엔드포인트 - Mart 데이터를 JSON으로 반환."""
 
 from datetime import datetime

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """Mart Layer - 대시보드에서 직접 조회하는 사전 집계 테이블.
 
 PRD 3.2.2 매출 지표:

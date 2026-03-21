@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """Staging Layer - raw 데이터를 정제/변환한 비즈니스 테이블.
 
 변환 내용:

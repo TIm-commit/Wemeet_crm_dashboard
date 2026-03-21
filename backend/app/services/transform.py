@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """Raw → Staging → Mart 변환 파이프라인.
 
 ETL 흐름:

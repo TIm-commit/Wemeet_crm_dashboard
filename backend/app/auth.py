@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """인증 모듈 — JWT 쿠키 + bcrypt 해시.
 
 - users.yaml에서 사용자 정보 로드

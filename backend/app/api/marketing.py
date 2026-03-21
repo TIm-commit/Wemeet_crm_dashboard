@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """Marketing & Activity API 엔드포인트 (PRD 3.2.1, 3.2.3)."""
 
 from datetime import datetime, timedelta
