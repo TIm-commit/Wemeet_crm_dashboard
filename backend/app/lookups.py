@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """HubSpot enum 코드 → 한글 라벨 매핑 (실제 프로퍼티 옵션값 기반)."""
 
 # 담당자 (hubspot_owner_id → 이름)

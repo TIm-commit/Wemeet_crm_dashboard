@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """Slack Webhook 알림 모듈.
 
 동기화 실패, 토큰 만료, 백업 실패 등 중요 이벤트를 Slack으로 알림.

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """주간 스냅샷 + 부정적 신호 감지.
 
 - 매주 월요일 파이프라인 스냅샷 기록

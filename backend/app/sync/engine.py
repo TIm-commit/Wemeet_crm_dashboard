@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """증분 동기화 엔진 (PRD 4.4 ~ 4.6).
 
 흐름:

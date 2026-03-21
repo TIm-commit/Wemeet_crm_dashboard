@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """APScheduler 기반 동기화 스케줄러 (PRD 4.5).
 
 동기화 주기:

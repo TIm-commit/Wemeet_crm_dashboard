@@ -95,16 +95,24 @@ def run_sync():
         for i, obj in enumerate(objects):
             progress.progress((i) / len(objects), text=f"동기화 중: {obj}...")
             try:
-                loop.run_until_complete(incremental_sync(obj))
+                result = loop.run_until_complete(incremental_sync(obj))
+                st.caption(f"  ✅ {obj}: {result.get('fetched', 0)}건 가져옴")
             except Exception as e:
-                st.warning(f"{obj} 동기화 실패: {str(e)[:100]}")
+                import traceback
+                st.warning(f"⚠️ {obj} 동기화 실패: {str(e)[:200]}")
+                st.code(traceback.format_exc()[-500:], language="text")
 
         progress.progress(0.9, text="데이터 변환 중...")
-        run_full_transform()
+        try:
+            run_full_transform()
+        except Exception as e:
+            st.warning(f"Transform 실패: {str(e)[:200]}")
         progress.progress(1.0, text="완료!")
         return True
     except Exception as e:
-        st.error(f"동기화 오류: {str(e)[:200]}")
+        import traceback
+        st.error(f"동기화 오류: {str(e)[:300]}")
+        st.code(traceback.format_exc()[-800:], language="text")
         return False
     finally:
         loop.close()

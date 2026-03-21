@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """SQLite DB 자동 백업.
 
 매일 자정에 data/hubspot.db → data/backups/hubspot_YYYYMMDD_HHMMSS.db 복사.

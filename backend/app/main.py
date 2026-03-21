@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """앱 진입점 — Streamlit Cloud / FastAPI 자동 감지."""
 
 import os
