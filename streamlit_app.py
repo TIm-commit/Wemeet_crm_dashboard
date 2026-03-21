@@ -12,25 +12,32 @@ import time
 from datetime import datetime
 
 # backend를 import 경로에 추가
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "backend"))
-os.chdir(os.path.dirname(__file__))
+_this_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in dir() else os.getcwd()
+# Streamlit Cloud에서는 /mount/src/wemeet_crm_dashboard
+if os.path.exists("/mount/src/wemeet_crm_dashboard"):
+    _this_dir = "/mount/src/wemeet_crm_dashboard"
+sys.path.insert(0, os.path.join(_this_dir, "backend"))
+os.chdir(_this_dir)
 
 import streamlit as st
 
 # ── Streamlit secrets → 환경변수 ──
-if hasattr(st, "secrets"):
+try:
     for key in ["HUBSPOT_ACCESS_TOKEN", "JWT_SECRET_KEY", "SLACK_WEBHOOK_URL",
-                 "DATABASE_URL", "JWT_EXPIRE_HOURS", "BACKUP_RETENTION_DAYS"]:
+                 "DATABASE_URL", "JWT_EXPIRE_HOURS", "BACKUP_RETENTION_DAYS", "ADMIN_PASSWORD"]:
         if key in st.secrets:
             os.environ[key] = str(st.secrets[key])
+except Exception:
+    pass  # secrets 미설정 시 무시
 
+os.makedirs("data", exist_ok=True)
+os.makedirs("logs", exist_ok=True)
 if "DATABASE_URL" not in os.environ:
-    os.makedirs("data", exist_ok=True)
     os.environ["DATABASE_URL"] = "sqlite:///data/hubspot.db"
 
 # users.yaml 자동 생성
 if not os.path.exists("users.yaml"):
-    pw = st.secrets.get("ADMIN_PASSWORD", "wemeet123!") if hasattr(st, "secrets") else "wemeet123!"
+    pw = os.environ.get("ADMIN_PASSWORD", "wemeet123!")
     with open("users.yaml", "w", encoding="utf-8") as f:
         f.write(f"users:\n  admin:\n    name: 관리자\n    password: {pw}\n    role: admin\n")
 

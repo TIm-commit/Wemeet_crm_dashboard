@@ -1,8 +1,25 @@
-"""FastAPI 앱 진입점."""
+"""앱 진입점 — Streamlit Cloud / FastAPI 자동 감지."""
 
+import os
+import sys
+
+# ── Streamlit Cloud 환경 감지 → streamlit_app.py 실행 ──
+_is_streamlit_cloud = os.path.exists("/mount/src") or os.environ.get("STREAMLIT_SERVER_HEADLESS")
+if _is_streamlit_cloud:
+    _root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    sys.path.insert(0, os.path.join(_root, "backend"))
+    os.chdir(_root)
+
+    # streamlit_app.py의 내용을 직접 실행
+    _st_path = os.path.join(_root, "streamlit_app.py")
+    if os.path.exists(_st_path):
+        with open(_st_path, encoding="utf-8") as _f:
+            exec(compile(_f.read(), _st_path, "exec"))
+        raise SystemExit(0)
+
+# ── 일반 환경: FastAPI ──
 import logging
 import logging.handlers
-import os
 from contextlib import asynccontextmanager
 from datetime import datetime
 
