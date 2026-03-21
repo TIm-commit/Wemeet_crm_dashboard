@@ -4,6 +4,7 @@ import os
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import NullPool
 
 from app.config import settings
 
@@ -17,11 +18,9 @@ engine = create_engine(
     db_url,
     connect_args={
         "check_same_thread": False,
-        "timeout": 30,  # lock 대기 30초
+        "timeout": 30,
     },
-    pool_size=1,          # 단일 커넥션 풀 (lock 방지)
-    max_overflow=0,
-    pool_pre_ping=True,
+    poolclass=NullPool,  # 풀 없이 매번 새 커넥션 (SQLite lock 방지)
 )
 
 
