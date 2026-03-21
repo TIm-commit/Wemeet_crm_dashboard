@@ -54,26 +54,28 @@ if "authenticated" not in st.session_state:
 
 if not st.session_state.authenticated:
     st.markdown("""
-    <div style="display:flex;justify-content:center;align-items:center;height:80vh;">
-    <div style="background:#1e293b;padding:40px;border-radius:16px;width:380px;border:1px solid #475569;">
-    <h1 style="color:#e2e8f0;font-size:22px;margin-bottom:8px;">Sales Dashboard</h1>
+    <style>
+    [data-testid="stAppViewContainer"] { padding-top: 0 !important; }
+    [data-testid="stMainBlockContainer"] { padding-top: 0 !important; max-width: 400px; margin: 0 auto; }
+    header { display: none !important; }
+    </style>
+    <div style="text-align:center;margin-top:20px;margin-bottom:10px;">
+    <h2 style="color:#e2e8f0;">Sales Dashboard</h2>
     <p style="color:#94a3b8;font-size:13px;">로그인하여 대시보드에 접속하세요</p>
-    </div></div>
+    </div>
     """, unsafe_allow_html=True)
-    col1, col2, col3 = st.columns([1, 1, 1])
-    with col2:
-        with st.form("login"):
-            username = st.text_input("아이디")
-            password = st.text_input("비밀번호", type="password")
-            submitted = st.form_submit_button("로그인", use_container_width=True)
-            if submitted:
-                user = verify_password(username, password)
-                if user:
-                    st.session_state.authenticated = True
-                    st.session_state.user = user
-                    st.rerun()
-                else:
-                    st.error("아이디 또는 비밀번호가 올바르지 않습니다.")
+    with st.form("login"):
+        username = st.text_input("아이디")
+        password = st.text_input("비밀번호", type="password")
+        submitted = st.form_submit_button("로그인", use_container_width=True)
+        if submitted:
+            user = verify_password(username, password)
+            if user:
+                st.session_state.authenticated = True
+                st.session_state.user = user
+                st.rerun()
+            else:
+                st.error("아이디 또는 비밀번호가 올바르지 않습니다.")
     st.stop()
 
 # ═══════════════════════════════════════════════════════════════
