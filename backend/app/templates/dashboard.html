@@ -1168,7 +1168,7 @@ async function loadExpectedRevenue() {
             maintainAspectRatio: false,
             indexAxis: 'y',
             plugins: {
-                stackedTotal: { display: false },
+                stackedTotal: { display: true, currency: true },
                 tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ' + fmt(ctx.parsed.x) + '원' } }
             },
             scales: {
