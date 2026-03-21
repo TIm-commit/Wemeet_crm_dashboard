@@ -1148,7 +1148,7 @@ async function loadExpectedRevenue() {
             labels: json.product_totals.map(p => p.product),
             datasets: [
                 {
-                    label: '잠재매출',
+                    label: '잠재매출 (Open Deal 총액)',
                     data: json.product_totals.map(p => p.total_amount),
                     backgroundColor: '#3b82f640',
                     borderColor: '#3b82f6',
@@ -1156,7 +1156,7 @@ async function loadExpectedRevenue() {
                     borderRadius: 4,
                 },
                 {
-                    label: '예상매출',
+                    label: '예상매출 (잠재매출 × 단계별 전환율)',
                     data: json.product_totals.map(p => p.total_expected),
                     backgroundColor: '#22c55e',
                     borderRadius: 4,
