@@ -441,6 +441,29 @@
         </div>
     </div>
 
+    <!-- 지난주 신규 거래 (담당자별) -->
+    <div class="table-card" id="weekly-new-deals-section">
+        <h3 id="weekly-new-deals-title">지난주 신규 추가된 거래</h3>
+        <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px;" id="weekly-new-deals-period"></div>
+        <table>
+            <thead>
+                <tr>
+                    <th>담당자</th>
+                    <th>거래명</th>
+                    <th class="right">금액</th>
+                    <th>단계</th>
+                    <th>제품</th>
+                    <th>생성일</th>
+                    <th>예상 마감일</th>
+                </tr>
+            </thead>
+            <tbody id="weekly-new-deals-body"></tbody>
+        </table>
+        <div id="weekly-new-deals-empty" style="display:none;text-align:center;padding:24px;color:var(--text-muted);font-size:13px;">
+            지난주 신규 추가된 거래가 없습니다.
+        </div>
+    </div>
+
     <!-- Deal Alerts Section -->
     <div class="table-card" id="deal-alerts-section" style="display:none; border:1px solid var(--amber);">
         <h3 style="color:var(--amber);">부정적 신호 Deal 리스트</h3>
@@ -739,6 +762,7 @@ async function init() {
         loadProductRevenue(),
         loadExpectedRevenue(),
         loadDealAlerts(),
+        loadWeeklyNewDeals(),
     ]);
 }
 
@@ -813,6 +837,48 @@ async function loadSummary() {
     // 매출 WoW
     const ytdSub = document.getElementById('kpi-ytd-sub');
     ytdSub.innerHTML = `${PERIOD.yearLabel} · ${d.ytd_deals}건 ${growthBadge(g.wow_won)}<span style="font-size:10px;color:var(--text-muted)"> WoW</span>`;
+}
+
+// ── Weekly New Deals (지난주 신규 거래) ──
+async function loadWeeklyNewDeals() {
+    const res = await fetch(API + '/api/dashboard/weekly-new-deals');
+    const json = await res.json();
+
+    document.getElementById('weekly-new-deals-title').textContent =
+        `지난주 신규 추가된 거래 (${json.count}건)`;
+    document.getElementById('weekly-new-deals-period').textContent = json.period;
+
+    const tbody = document.getElementById('weekly-new-deals-body');
+    const emptyMsg = document.getElementById('weekly-new-deals-empty');
+    tbody.innerHTML = '';
+
+    if (json.count === 0) {
+        emptyMsg.style.display = 'block';
+        return;
+    }
+    emptyMsg.style.display = 'none';
+
+    // 담당자별 그룹핑 (담당자가 바뀔 때 구분선 역할)
+    let prevOwner = null;
+    for (const d of json.data) {
+        const showOwner = d.owner_name !== prevOwner;
+        const createStr = d.createdate ? d.createdate.slice(0, 10) : '-';
+        const closeStr = d.closedate ? d.closedate.slice(0, 10) : '-';
+        const tr = document.createElement('tr');
+        if (showOwner && prevOwner !== null) {
+            tr.style.borderTop = '2px solid var(--border)';
+        }
+        tr.innerHTML = `
+            <td style="font-weight:${showOwner ? '600' : '400'}">${showOwner ? d.owner_name : ''}</td>
+            <td>${d.dealname || 'ID:' + d.hs_object_id}</td>
+            <td class="right">${fmt(d.amount)}</td>
+            <td>${d.dealstage || '-'}</td>
+            <td>${d.product_type}</td>
+            <td>${createStr}</td>
+            <td>${closeStr}</td>`;
+        tbody.appendChild(tr);
+        prevOwner = d.owner_name;
+    }
 }
 
 // ── Deal Alerts ──

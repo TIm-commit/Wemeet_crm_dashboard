@@ -2,7 +2,7 @@ from __future__ import annotations
 
 """대시보드 API 엔드포인트 - Mart 데이터를 JSON으로 반환."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
@@ -511,6 +511,51 @@ def get_filter_options(db: Session = Depends(get_db)):
     ], reverse=True)
 
     return {"owners": sorted(owners), "products": sorted(products), "years": years}
+
+
+# ─── 지난주 신규 거래 (담당자별) ──────────────────────────────────
+
+
+@router.get("/weekly-new-deals")
+def get_weekly_new_deals(db: Session = Depends(get_db)):
+    """지난주(월~일) 신규 추가된 거래를 담당자별로 반환."""
+    today = datetime.now().date()
+    # 이번 주 월요일
+    this_monday = today - timedelta(days=today.weekday())
+    # 지난주 월~일
+    last_monday = this_monday - timedelta(days=7)
+    last_sunday = this_monday - timedelta(days=1)
+
+    last_monday_dt = datetime.combine(last_monday, datetime.min.time())
+    last_sunday_dt = datetime.combine(last_sunday, datetime.max.time())
+
+    deals = (
+        db.query(StgDeal)
+        .filter(
+            StgDeal.createdate >= last_monday_dt,
+            StgDeal.createdate <= last_sunday_dt,
+        )
+        .order_by(StgDeal.owner_name, StgDeal.createdate.desc())
+        .all()
+    )
+
+    return {
+        "period": f"{last_monday.isoformat()} ~ {last_sunday.isoformat()}",
+        "count": len(deals),
+        "data": [
+            {
+                "hs_object_id": d.hs_object_id,
+                "dealname": d.dealname,
+                "amount": float(d.amount or 0),
+                "dealstage": d.dealstage_label,
+                "owner_name": d.owner_name or "(미지정)",
+                "product_type": d.product_type_label or "(미지정)",
+                "createdate": d.createdate.isoformat() if d.createdate else None,
+                "closedate": d.closedate.isoformat() if d.closedate else None,
+            }
+            for d in deals
+        ],
+    }
 
 
 # ─── Drill-down: Deal 리스트 ─────────────────────────────────────

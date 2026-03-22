@@ -15,7 +15,18 @@ os.chdir(_this_dir)
 
 import streamlit as st
 
-# ── Secrets → 환경변수 ──
+# ── .env 파일 로드 (로컬 실행용) ──
+_env_path = os.path.join(_this_dir, ".env")
+if os.path.exists(_env_path):
+    with open(_env_path, encoding="utf-8") as _f:
+        for _line in _f:
+            _line = _line.strip()
+            if _line and not _line.startswith("#") and "=" in _line:
+                _k, _v = _line.split("=", 1)
+                if _v and _k.strip() not in os.environ:
+                    os.environ[_k.strip()] = _v.strip()
+
+# ── Secrets → 환경변수 (Streamlit Cloud용) ──
 try:
     for key in ["HUBSPOT_ACCESS_TOKEN", "JWT_SECRET_KEY", "SLACK_WEBHOOK_URL",
                  "DATABASE_URL", "JWT_EXPIRE_HOURS", "BACKUP_RETENTION_DAYS", "ADMIN_PASSWORD"]:
@@ -137,7 +148,7 @@ if sync_clicked or raw_count == 0:
 from app.api.dashboard import (
     get_executive_summary, get_monthly_revenue, get_owner_performance,
     get_pipeline_funnel, get_product_revenue, get_filter_options,
-    get_deal_alerts, get_owner_expected_revenue,
+    get_deal_alerts, get_owner_expected_revenue, get_weekly_new_deals,
 )
 from app.api.marketing import (
     marketing_summary, daily_leads, channel_leads,
@@ -157,6 +168,7 @@ try:
         "/api/dashboard/pipeline-funnel": get_pipeline_funnel(year=None, owner=None, db=db),
         "/api/dashboard/product-revenue": get_product_revenue(year=None, db=db),
         "/api/dashboard/deal-alerts": get_deal_alerts(alert_type=None, db=db),
+        "/api/dashboard/weekly-new-deals": get_weekly_new_deals(db=db),
         "/api/dashboard/owner-expected-revenue": get_owner_expected_revenue(owner=None, year=None, db=db),
         "/api/dashboard/marketing/summary": marketing_summary(db=db),
         "/api/dashboard/marketing/daily-leads": daily_leads(year_month=None, source=None, db=db),
