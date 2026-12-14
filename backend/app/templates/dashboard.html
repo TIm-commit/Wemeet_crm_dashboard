@@ -527,7 +527,7 @@
             <div class="sub" id="kpi-weekly-leads-sub"></div>
         </div>
         <div class="kpi-card amber">
-            <div class="label">전체 MQL 전환율</div>
+            <div class="label">MQL 전환율 (SQL/MQL)</div>
             <div class="value" id="kpi-mql-rate">-</div>
             <div class="sub" id="kpi-mql-rate-sub"></div>
         </div>
@@ -538,23 +538,27 @@
         </div>
     </div>
 
-    <!-- Daily Leads Chart -->
+    <!-- Leads: 일자별(현재월) | 월별 -->
     <div class="charts-grid">
-        <div class="chart-card full">
-            <h3>일자별 리드 생성 추이</h3>
+        <div class="chart-card">
+            <h3 id="daily-leads-title">일자별 리드 생성 추이</h3>
             <div class="chart-container"><canvas id="chart-daily-leads"></canvas></div>
+        </div>
+        <div class="chart-card">
+            <h3 id="monthly-leads-title">월별 리드 생성 수</h3>
+            <div class="chart-container"><canvas id="chart-monthly-leads"></canvas></div>
         </div>
     </div>
 
-    <!-- Channel Breakdown -->
+    <!-- Channel Breakdown | 월별 MQL 전환율 -->
     <div class="charts-grid">
         <div class="chart-card">
             <h3>채널별 리드 생성 수</h3>
             <div class="chart-container"><canvas id="chart-channel-leads"></canvas></div>
         </div>
         <div class="chart-card">
-            <h3>채널별 MQL 전환율</h3>
-            <div class="chart-container"><canvas id="chart-channel-mql"></canvas></div>
+            <h3 id="monthly-mql-title">월별 MQL 전환율 <span style="font-size:12px; color:var(--text-muted); font-weight:400">- SQL 전환 리드 / MQL 리드 (생성월 기준)</span></h3>
+            <div class="chart-container"><canvas id="chart-monthly-mql"></canvas></div>
         </div>
     </div>
 </div>
@@ -1307,7 +1311,7 @@ function switchTab(tab) {
 // ═══════════════════════════════════════════════════════════════
 
 async function loadMarketingTab() {
-    await Promise.all([loadMarketingSummary(), loadDailyLeads(), loadChannelLeads()]);
+    await Promise.all([loadMarketingSummary(), loadDailyLeads(), loadMonthlyLeads(), loadChannelLeads()]);
 }
 
 async function loadMarketingSummary() {
@@ -1317,19 +1321,25 @@ async function loadMarketingSummary() {
     document.getElementById('kpi-mtd-leads-sub').textContent = PERIOD.monthLabel;
     document.getElementById('kpi-weekly-leads').textContent = fmt(d.weekly_leads);
     document.getElementById('kpi-weekly-leads-sub').textContent = PERIOD.weekLabel;
-    document.getElementById('kpi-mql-rate').textContent = d.overall_mql_rate + '%';
-    document.getElementById('kpi-mql-rate-sub').textContent = '전체 기간';
     document.getElementById('kpi-total-leads').textContent = fmt(d.total_leads);
     document.getElementById('kpi-total-leads-sub').textContent = '전체 기간';
 }
 
 async function loadDailyLeads() {
-    const ym = `${currentYear}-${String(new Date().getMonth()+1).padStart(2,'0')}`;
+    // 현재월만 (오늘 기준 연·월, 1일~말일 전체 표시)
+    const now = new Date();
+    const y = now.getFullYear(), m = now.getMonth() + 1;
+    const ym = `${y}-${String(m).padStart(2,'0')}`;
+    document.getElementById('daily-leads-title').textContent = `일자별 리드 생성 추이 (${y}년 ${m}월)`;
     const res = await fetch(API + '/api/dashboard/marketing/daily-leads?year_month=' + ym);
     const json = await res.json();
-    const labels = json.data.map(d => d.date.slice(5));
-    const counts = json.data.map(d => d.lead_count);
-    const mqls = json.data.map(d => d.mql_count);
+    const byDate = {};
+    (json.data || []).forEach(d => { byDate[d.date] = d; });
+    const lastDay = new Date(y, m, 0).getDate();
+    const days = Array.from({ length: lastDay }, (_, i) => `${ym}-${String(i + 1).padStart(2, '0')}`);
+    const labels = days.map(d => d.slice(8) + '일');
+    const counts = days.map(d => byDate[d] ? byDate[d].lead_count - byDate[d].mql_count : 0);
+    const mqls = days.map(d => byDate[d] ? byDate[d].mql_count : 0);
 
     if (charts.dailyLeads) charts.dailyLeads.destroy();
     charts.dailyLeads = new Chart(document.getElementById('chart-daily-leads'), {
@@ -1337,16 +1347,83 @@ async function loadDailyLeads() {
         data: {
             labels,
             datasets: [
-                { label: '리드', data: counts, backgroundColor: '#3b82f6', borderRadius: 4 },
+                { label: '일반 리드', data: counts, backgroundColor: '#3b82f6', borderRadius: 4 },
                 { label: 'MQL', data: mqls, backgroundColor: '#22c55e', borderRadius: 4 },
             ]
         },
         options: {
             responsive: true, maintainAspectRatio: false,
+            layout: { padding: { top: 16 } },
             plugins: { stackedTotal: { display: true, currency: false } },
-            scales: { y: { stacked: true, grid: { color: '#1e293b' } }, x: { stacked: true, grid: { display: false } } }
+            scales: {
+                y: { stacked: true, beginAtZero: true, grace: '8%', ticks: { precision: 0 }, grid: { color: '#1e293b' } },
+                x: { stacked: true, grid: { display: false }, ticks: { autoSkip: true, maxRotation: 0 } }
+            }
         }
     });
+}
+
+// ── 월별 리드 생성 수 + 월별 MQL 전환율 (생성월 기준) ──
+async function loadMonthlyLeads() {
+    const res = await fetch(API + `/api/dashboard/marketing/monthly-leads?year=${currentYear}`);
+    const json = await res.json();
+    const data = json.data || [];
+    const labels = data.map(d => d.month + '월');
+
+    document.getElementById('monthly-leads-title').textContent = `월별 리드 생성 수 (${json.year || currentYear}년)`;
+
+    if (charts.monthlyLeads) charts.monthlyLeads.destroy();
+    charts.monthlyLeads = new Chart(document.getElementById('chart-monthly-leads'), {
+        type: 'bar',
+        data: {
+            labels,
+            datasets: [
+                { label: '일반 리드', data: data.map(d => d.lead_count - d.mql_count), backgroundColor: '#3b82f6', borderRadius: 4 },
+                { label: 'MQL', data: data.map(d => d.mql_count), backgroundColor: '#22c55e', borderRadius: 4 },
+            ]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            layout: { padding: { top: 16 } },
+            plugins: { stackedTotal: { display: true, currency: false } },
+            scales: {
+                y: { stacked: true, beginAtZero: true, grace: '8%', ticks: { precision: 0 }, grid: { color: '#1e293b' } },
+                x: { stacked: true, grid: { display: false } }
+            }
+        }
+    });
+
+    // 월별 MQL 전환율 = SQL 전환 리드 / MQL 리드
+    if (charts.monthlyMql) charts.monthlyMql.destroy();
+    charts.monthlyMql = new Chart(document.getElementById('chart-monthly-mql'), {
+        data: {
+            labels,
+            datasets: [
+                { type: 'line', label: '전환율(%)', data: data.map(d => d.sql_rate), yAxisID: 'y1',
+                  borderColor: '#f59e0b', backgroundColor: '#f59e0b', tension: 0.3, spanGaps: true, order: 0 },
+                { type: 'bar', label: 'MQL 리드', data: data.map(d => d.mql_count), backgroundColor: '#22c55e', borderRadius: 4, order: 1 },
+                { type: 'bar', label: 'SQL 전환', data: data.map(d => d.sql_count), backgroundColor: '#a855f7', borderRadius: 4, order: 1 },
+            ]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: {
+                tooltip: { callbacks: { label: ctx => ctx.dataset.yAxisID === 'y1'
+                    ? `전환율: ${ctx.parsed.y == null ? '-' : ctx.parsed.y + '%'}`
+                    : `${ctx.dataset.label}: ${ctx.parsed.y}건` } }
+            },
+            scales: {
+                y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#1e293b' }, title: { display: true, text: '건수' } },
+                y1: { position: 'right', beginAtZero: true, suggestedMax: 100, ticks: { callback: v => v + '%' }, grid: { display: false } },
+                x: { grid: { display: false } }
+            }
+        }
+    });
+
+    // KPI: 선택 연도 MQL 전환율
+    document.getElementById('kpi-mql-rate').textContent = json.total_sql_rate == null ? '-' : json.total_sql_rate + '%';
+    document.getElementById('kpi-mql-rate-sub').textContent =
+        `${json.year || currentYear}년 · SQL ${fmt(json.total_sql || 0)} / MQL ${fmt(json.total_mql || 0)}`;
 }
 
 async function loadChannelLeads() {
@@ -1368,24 +1445,6 @@ async function loadChannelLeads() {
             responsive: true, maintainAspectRatio: false, indexAxis: 'y',
             plugins: { stackedTotal: { display: true, currency: false }, legend: { display: false } },
             scales: { x: { grid: { color: '#1e293b' } }, y: { grid: { display: false } } }
-        }
-    });
-
-    if (charts.channelMql) charts.channelMql.destroy();
-    charts.channelMql = new Chart(document.getElementById('chart-channel-mql'), {
-        type: 'bar',
-        data: {
-            labels: data.map(d => d.source),
-            datasets: [{
-                label: 'MQL%', data: data.map(d => d.mql_rate),
-                backgroundColor: data.map(d => d.mql_rate > 5 ? '#22c55e' : '#f59e0b'),
-                borderRadius: 4,
-            }]
-        },
-        options: {
-            responsive: true, maintainAspectRatio: false, indexAxis: 'y',
-            plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ctx.parsed.x + '%' } } },
-            scales: { x: { ticks: { callback: v => v + '%' }, grid: { color: '#1e293b' } }, y: { grid: { display: false } } }
         }
     });
 }

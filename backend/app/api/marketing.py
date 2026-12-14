@@ -9,7 +9,10 @@ from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.lookups import TEAM_OWNERS
 from app.models.mart import MartDailyLeads, MartOwnerActivity, MartUncontactedLead
+from app.models.staging import StgContact
+from app.services.transform import MQL_STAGES, SQL_STAGES
 
 
 def _iso_week_to_display(year_week: str) -> str:
@@ -102,6 +105,56 @@ def daily_leads(
     return {"data": list(daily.values())}
 
 
+@router.get("/marketing/monthly-leads")
+def monthly_leads(
+    year: int | None = Query(None),
+    db: Session = Depends(get_db),
+):
+    """월별(1~12월) 리드 생성 수 + MQL→SQL 전환율 (생성월 기준).
+
+    - MQL 리드: 해당 월 생성 리드 중 현재 lifecycle이 MQL 이상
+    - SQL 전환 리드: 그중 현재 lifecycle이 SQL 이상
+    - 전환율 = SQL 전환 리드 / MQL 리드
+    """
+    target_year = year or datetime.now().year
+    contacts = (
+        db.query(StgContact.create_year_month, StgContact.lifecyclestage)
+        .filter(StgContact.create_year == target_year)
+        .all()
+    )
+
+    months = {
+        m: {"month": m, "year_month": f"{target_year}-{m:02d}",
+            "lead_count": 0, "mql_count": 0, "sql_count": 0}
+        for m in range(1, 13)
+    }
+    for ym, stage in contacts:
+        if not ym:
+            continue
+        row = months[int(ym[5:7])]
+        row["lead_count"] += 1
+        if stage in MQL_STAGES:
+            row["mql_count"] += 1
+        if stage in SQL_STAGES:
+            row["sql_count"] += 1
+
+    data = []
+    for row in months.values():
+        row["sql_rate"] = round(row["sql_count"] / row["mql_count"] * 100, 1) if row["mql_count"] else None
+        data.append(row)
+
+    total_mql = sum(r["mql_count"] for r in data)
+    total_sql = sum(r["sql_count"] for r in data)
+    return {
+        "year": target_year,
+        "data": data,
+        "total_leads": sum(r["lead_count"] for r in data),
+        "total_mql": total_mql,
+        "total_sql": total_sql,
+        "total_sql_rate": round(total_sql / total_mql * 100, 1) if total_mql else None,
+    }
+
+
 @router.get("/marketing/channel-leads")
 def channel_leads(
     year_month: str | None = Query(None),
@@ -178,7 +231,21 @@ def owner_activity_breakdown(
         target_week = f"{now.isocalendar()[0]}-W{now.isocalendar()[1]:02d}"
 
     q = q.filter(MartOwnerActivity.year_week == target_week)
-    rows = q.order_by(desc(MartOwnerActivity.total_activity)).all()
+    by_owner = {r.owner_name: r for r in q.all() if r.owner_name in TEAM_OWNERS}
+
+    # 대시보드 담당자 6명은 활동이 없어도 0으로 표시, 활동 많은 순 정렬
+    owner_rows = []
+    for name in TEAM_OWNERS:
+        r = by_owner.get(name)
+        owner_rows.append({
+            "owner_name": name,
+            "year_week": target_week,
+            "meeting_count": r.meeting_count if r else 0,
+            "call_count": r.call_count if r else 0,
+            "total_activity": r.total_activity if r else 0,
+            "call_duration_min": float(r.total_call_duration_min) if r else 0.0,
+        })
+    owner_rows.sort(key=lambda x: -x["total_activity"])
 
     # 조회 기간 계산
     today = datetime.now().date()
@@ -189,17 +256,7 @@ def owner_activity_breakdown(
         "year_week": target_week,
         "display_week": _iso_week_to_display(target_week),
         "period": period_label,
-        "data": [
-            {
-                "owner_name": r.owner_name or "(미지정)",
-                "year_week": r.year_week,
-                "meeting_count": r.meeting_count,
-                "call_count": r.call_count,
-                "total_activity": r.total_activity,
-                "call_duration_min": float(r.total_call_duration_min),
-            }
-            for r in rows
-        ],
+        "data": owner_rows,
     }
 
 

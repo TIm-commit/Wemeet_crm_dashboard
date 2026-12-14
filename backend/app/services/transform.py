@@ -48,11 +48,14 @@ SOURCE_LABEL_MAP = {
     "AI_REFERRALS": "AI Referrals",
 }
 
-# MQL 이상 lifecyclestage
-MQL_STAGES = {
-    "marketingqualifiedlead", "3030325982", "salesqualifiedlead",
-    "opportunity", "customer",
+# lifecycle 순서: 리드 → MQL → 고객 접촉(3030325982) → SQL → 영업 기회 → Customer
+#                → Churn customer(3071150781) → Evangelist(other)
+# SQL 이상 lifecyclestage
+SQL_STAGES = {
+    "salesqualifiedlead", "opportunity", "customer", "3071150781", "other",
 }
+# MQL 이상 lifecyclestage
+MQL_STAGES = {"marketingqualifiedlead", "3030325982"} | SQL_STAGES
 
 logger = logging.getLogger(__name__)
 

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.lookups import TEAM_OWNERS
 from app.models.mart import MartMonthlyRevenue, MartOwnerPotentialRevenue
 from app.models.staging import StgDeal
 from app.models.sync_metadata import SyncMetadata
@@ -203,10 +204,10 @@ def get_owner_performance(
         pipe_by_owner[name]["weighted_amount"] += float(r.weighted_amount)
         pipe_by_owner[name]["open_deals"] += r.deal_count
 
-    # 통합
-    all_owners = set(list(won_by_owner.keys()) + list(pipe_by_owner.keys()))
+    # 통합 (대시보드 담당자 목록 기준, 지정 순서 유지)
+    owners = list(TEAM_OWNERS)
     result = []
-    for name in sorted(all_owners):
+    for name in owners:
         w = won_by_owner.get(name, {"won_amount": 0, "won_deals": 0})
         p = pipe_by_owner.get(name, {"pipeline_amount": 0, "weighted_amount": 0, "open_deals": 0})
         result.append({
@@ -219,8 +220,7 @@ def get_owner_performance(
         })
 
     # 제품별 stacked 데이터
-    products = sorted({k[1] for k in owner_product_won})
-    owners = sorted(all_owners)
+    products = sorted({k[1] for k in owner_product_won if k[0] in owners})
     stacked_datasets = []
     for prod in products:
         stacked_datasets.append({
@@ -497,10 +497,7 @@ def get_owner_expected_revenue(
 @router.get("/filter-options")
 def get_filter_options(db: Session = Depends(get_db)):
     """필터 드롭다운에 표시할 담당자, 제품, 연도 목록."""
-    owners = [
-        r[0] for r in db.query(StgDeal.owner_name).distinct().all()
-        if r[0] is not None
-    ]
+    owners = list(TEAM_OWNERS)
     products = [
         r[0] for r in db.query(StgDeal.product_type_label).distinct().all()
         if r[0] is not None
@@ -510,7 +507,7 @@ def get_filter_options(db: Session = Depends(get_db)):
         if r[0] is not None
     ], reverse=True)
 
-    return {"owners": sorted(owners), "products": sorted(products), "years": years}
+    return {"owners": owners, "products": sorted(products), "years": years}
 
 
 # ─── 지난주 신규 거래 (담당자별) ──────────────────────────────────
