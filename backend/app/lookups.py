@@ -38,6 +38,26 @@ OWNER_MAP: dict[str, str] = {
 # 다른 담당자의 거래는 전체 합계·거래 리스트에는 포함된다.
 TEAM_OWNERS: list[str] = ["민경철", "진정배", "이동윤", "정은비", "정겨운", "손병우"]
 
+# HubSpot 포털 ID (레코드 링크용)
+HUBSPOT_PORTAL_ID = "244806497"
+
+# 연락처 lifecycle stage (code → 라벨, HubSpot 순서)
+LIFECYCLE_LABEL_MAP: dict[str, str] = {
+    "subscriber": "마케팅 구독자",
+    "lead": "리드(파이프드라이브 이관)",
+    "3206426310": "Nurturing",
+    "3359854324": "박람회_nurturing",
+    "3095955138": "리드(가입요청)",
+    "3097725668": "리드(사용문의)",
+    "marketingqualifiedlead": "MQL",
+    "3030325982": "고객 접촉",
+    "salesqualifiedlead": "SQL",
+    "opportunity": "영업 기회",
+    "customer": "Customer",
+    "3071150781": "Churn customer",
+    "other": "Evangelist",
+}
+
 # 거래 단계 (dealstage code → 라벨)
 # AE Deal Pipeline 기준
 DEALSTAGE_MAP: dict[str, str] = {

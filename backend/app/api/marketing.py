@@ -9,7 +9,7 @@ from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.lookups import TEAM_OWNERS
+from app.lookups import HUBSPOT_PORTAL_ID, LIFECYCLE_LABEL_MAP, TEAM_OWNERS
 from app.models.mart import MartDailyLeads, MartOwnerActivity, MartUncontactedLead
 from app.models.staging import StgContact
 from app.services.transform import MQL_STAGES, SQL_STAGES
@@ -152,6 +152,47 @@ def monthly_leads(
         "total_mql": total_mql,
         "total_sql": total_sql,
         "total_sql_rate": round(total_sql / total_mql * 100, 1) if total_mql else None,
+    }
+
+
+@router.get("/marketing/mql-leads")
+def mql_leads(
+    year: int | None = Query(None),
+    month: int | None = Query(None),
+    db: Session = Depends(get_db),
+):
+    """월별 MQL 전환율 근거: 생성월 기준 MQL 이상 리드 목록 (SQL 전환 여부 포함).
+
+    month 생략 시 해당 연도 전체 (화면에서 월별로 필터링).
+    """
+    target_year = year or datetime.now().year
+    q = db.query(StgContact).filter(
+        StgContact.create_year == target_year,
+        StgContact.lifecyclestage.in_(MQL_STAGES),
+    )
+    if month:
+        q = q.filter(StgContact.create_year_month == f"{target_year}-{month:02d}")
+    rows = q.order_by(StgContact.createdate).all()
+
+    return {
+        "year": target_year,
+        "month": month,
+        "portal_id": HUBSPOT_PORTAL_ID,
+        "data": [
+            {
+                "id": str(c.hs_object_id),
+                "month": int(c.create_year_month[5:7]) if c.create_year_month else None,
+                "createdate": c.create_date_str,
+                "name": c.full_name or c.email or "(이름 없음)",
+                "company": c.company,
+                "email": c.email,
+                "owner_name": c.owner_name,
+                "stage": LIFECYCLE_LABEL_MAP.get(c.lifecyclestage or "", c.lifecyclestage),
+                "is_sql": c.lifecyclestage in SQL_STAGES,
+                "source": c.original_source_label,
+            }
+            for c in rows
+        ],
     }
 
 

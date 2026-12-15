@@ -151,7 +151,7 @@ from app.api.dashboard import (
     get_deal_alerts, get_owner_expected_revenue, get_weekly_new_deals,
 )
 from app.api.marketing import (
-    marketing_summary, daily_leads, monthly_leads, channel_leads,
+    marketing_summary, daily_leads, monthly_leads, mql_leads, channel_leads,
     weekly_activity, owner_activity_breakdown, uncontacted_leads,
 )
 
@@ -192,6 +192,7 @@ try:
     _years = set(api_data["/api/dashboard/filter-options"].get("years", [])) | {datetime.now().year}
     for year in _years:
         api_data[f"/api/dashboard/marketing/monthly-leads?year={year}"] = monthly_leads(year=year, db=db)
+        api_data[f"/api/dashboard/marketing/mql-leads?year={year}"] = mql_leads(year=year, month=None, db=db)
 
     # 필터 파라미터 조합용 추가 데이터
     for year in [datetime.now().year, datetime.now().year - 1]:
