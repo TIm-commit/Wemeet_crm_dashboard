@@ -171,6 +171,8 @@
         }
         .mql-filter-btn.active { background: #3b82f6; border-color: #3b82f6; color: #fff; }
         .mql-leads-link { color: #60a5fa; text-decoration: none; }
+        #mql-leads-section th, #mql-leads-section td { white-space: nowrap; }
+        #mql-leads-section td:nth-child(3), #mql-leads-section td:nth-child(4) { white-space: normal; min-width: 120px; }
         .mql-leads-link:hover { text-decoration: underline; }
 
         /* ── Stage Badge ── */
@@ -592,7 +594,6 @@
                         <th>생성일</th>
                         <th>이름</th>
                         <th>회사</th>
-                        <th>이메일</th>
                         <th>담당자</th>
                         <th>현재 단계</th>
                         <th class="right">연결 딜</th>
@@ -1400,13 +1401,45 @@ async function loadDailyLeads() {
         options: {
             responsive: true, maintainAspectRatio: false,
             layout: { padding: { top: 16 } },
-            plugins: { stackedTotal: { display: true, currency: false } },
+            // 막대 위 어디에 올려도 그날 전체 표시
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+                stackedTotal: { display: true, currency: false },
+                tooltip: {
+                    // 회사명 목록 팝업: 같은 회사는 묶어서 건수 표시, SQL(딜 연결)은 ★ 표시
+                    callbacks: {
+                        title: items => `${items[0].label} · ${fmt((byDate[days[items[0].dataIndex]] || {}).lead_count || 0)}건`,
+                        label: () => null,
+                        afterBody: items => dailyCompanyLines(byDate[days[items[0].dataIndex]]),
+                    },
+                    filter: item => item.datasetIndex === 0,
+                    bodyFont: { size: 12 }, padding: 10, displayColors: false,
+                }
+            },
             scales: {
                 y: { stacked: true, beginAtZero: true, grace: '8%', ticks: { precision: 0 }, grid: { color: '#1e293b' } },
                 x: { stacked: true, grid: { display: false }, ticks: { autoSkip: true, maxRotation: 0 } }
             }
         }
     });
+}
+
+// 일자별 차트 팝업: 회사명 목록 (최대 15줄)
+function dailyCompanyLines(row) {
+    if (!row || !row.companies || !row.companies.length) return ['생성된 연락처 없음'];
+    const map = new Map();
+    row.companies.forEach(c => {
+        const e = map.get(c.name) || { n: 0, sql: false };
+        e.n += 1; e.sql = e.sql || c.is_sql;
+        map.set(c.name, e);
+    });
+    const list = [...map.entries()].sort((a, b) => (b[1].sql - a[1].sql) || (b[1].n - a[1].n));
+    const MAX = 15;
+    const lines = list.slice(0, MAX).map(([name, e]) =>
+        `${e.sql ? '★ ' : '· '}${name}${e.n > 1 ? ` (${e.n})` : ''}`);
+    if (list.length > MAX) lines.push(`외 ${list.length - MAX}곳`);
+    if (list.some(([, e]) => e.sql)) lines.push('', '★ SQL (딜카드 연결)');
+    return lines;
 }
 
 // ── 월별 리드 생성 수 + 월별 MQL 전환율 (생성월 기준) ──
@@ -1532,7 +1565,7 @@ function renderMqlLeads() {
                : filter === 'nonsql' ? rows.filter(d => !d.is_sql) : rows;
     const tbody = document.getElementById('mql-leads-body');
     if (!list.length) {
-        tbody.innerHTML = '<tr><td colspan="11" style="text-align:center; color:var(--text-muted)">해당 리드가 없습니다</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="10" style="text-align:center; color:var(--text-muted)">해당 리드가 없습니다</td></tr>';
         return;
     }
     tbody.innerHTML = list.map((d, i) => `
@@ -1541,7 +1574,6 @@ function renderMqlLeads() {
             <td>${escHtml(d.createdate)}</td>
             <td style="font-weight:600">${escHtml(d.name)}</td>
             <td>${escHtml(d.company || '-')}</td>
-            <td>${escHtml(d.email || '-')}</td>
             <td>${escHtml(d.owner_name || '미배정')}</td>
             <td>${escHtml(d.stage || '-')}</td>
             <td class="right">${d.deal_count ?? 0}</td>

@@ -91,10 +91,13 @@ def daily_leads(
             if source and c.original_source_label != source:
                 continue
             d = daily_rows.setdefault(c.create_date_str, {
-                "date": c.create_date_str, "lead_count": 0, "mql_count": 0, "sql_count": 0})
+                "date": c.create_date_str, "lead_count": 0, "mql_count": 0, "sql_count": 0,
+                "companies": []})
             d["lead_count"] += 1
             d["mql_count"] += 1
             d["sql_count"] += int(is_sql)
+            # 차트 hover 팝업용 회사명 (SQL 여부 포함)
+            d["companies"].append({"name": (c.company or "").strip() or "(회사 미입력)", "is_sql": is_sql})
         return {"data": [daily_rows[k] for k in sorted(daily_rows)]}
 
     q = db.query(MartDailyLeads)
