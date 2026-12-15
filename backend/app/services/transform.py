@@ -9,6 +9,7 @@ ETL 흐름:
   raw_calls     ┘→ stg_engagements → mart_owner_activity
 """
 
+import json
 import logging
 from datetime import datetime, timezone, timedelta
 
@@ -390,11 +391,34 @@ def transform_engagements_to_staging(db: Session) -> int:
 # ─── Staging → Mart (일자별 리드) ────────────────────────────────
 
 
+def contact_deal_counts(db: Session, ids: list) -> dict:
+    """연락처 ID → 연결된 딜 수 (HubSpot num_associated_deals, raw_properties에서 읽음)."""
+    counts: dict = {}
+    for i in range(0, len(ids), 900):
+        chunk = ids[i:i + 900]
+        for cid, props in (
+            db.query(RawContact.hs_object_id, RawContact.raw_properties)
+            .filter(RawContact.hs_object_id.in_(chunk))
+            .all()
+        ):
+            if isinstance(props, str):  # 문자열로 한 번 더 감싸 저장된 경우
+                try:
+                    props = json.loads(props)
+                except ValueError:
+                    props = {}
+            try:
+                counts[cid] = int(float((props or {}).get("num_associated_deals") or 0))
+            except (TypeError, ValueError):
+                counts[cid] = 0
+    return counts
+
+
 def aggregate_daily_leads(db: Session) -> int:
     """stg_contacts → mart_daily_leads 집계 (PRD 3.2.1)."""
     db.execute(text("DELETE FROM mart_daily_leads"))
 
     contacts = db.query(StgContact).filter(StgContact.create_date_str.isnot(None)).all()
+    deal_counts = contact_deal_counts(db, [c.hs_object_id for c in contacts])
 
     buckets: dict[tuple, list] = {}
     for c in contacts:
@@ -406,7 +430,8 @@ def aggregate_daily_leads(db: Session) -> int:
     for key, leads in buckets.items():
         date_str, ym, yw, source = key
         total = len(leads)
-        mql = sum(1 for c in leads if c.lifecyclestage in MQL_STAGES)
+        # MQL: lifecycle MQL 이상 또는 연락처에 연결된 딜이 있음
+        mql = sum(1 for c in leads if c.lifecyclestage in MQL_STAGES or deal_counts.get(c.hs_object_id, 0) > 0)
         rate = round(mql / total * 100, 2) if total > 0 else 0
 
         db.add(MartDailyLeads(
@@ -468,22 +493,25 @@ def aggregate_owner_activity(db: Session) -> int:
 
 
 def detect_uncontacted_leads(db: Session) -> int:
-    """MQL 단계에 머물러 있는 미전환 리드 추출 (핵심 페인포인트).
+    """MQL 미전환 리드 추출 (핵심 페인포인트).
 
-    판단 기준:
-    - lifecyclestage가 정확히 'marketingqualifiedlead' (MQL에서 SQL/Opportunity로 전환되지 않은 리드)
-    - 30일 이상 MQL에 머물면 is_urgent=True
+    판단 기준 (딜카드 기준):
+    - MQL 리드(lifecycle MQL 이상) 중 연락처에 연결된 딜이 0개인 리드
+      (딜이 있으면 SQL 전환으로 보고 제외, 회사에만 연결된 딜은 세지 않음)
+    - 생성 후 30일 이상 경과하면 is_urgent=True
     """
     db.execute(text("DELETE FROM mart_uncontacted_leads"))
 
-    uncontacted = (
+    candidates = (
         db.query(StgContact)
         .filter(
             StgContact.createdate.isnot(None),
-            StgContact.lifecyclestage == "marketingqualifiedlead",
+            StgContact.lifecyclestage.in_(MQL_STAGES),
         )
         .all()
     )
+    deal_counts = contact_deal_counts(db, [c.hs_object_id for c in candidates])
+    uncontacted = [c for c in candidates if deal_counts.get(c.hs_object_id, 0) == 0]
 
     count = 0
     now = datetime.now(timezone.utc)

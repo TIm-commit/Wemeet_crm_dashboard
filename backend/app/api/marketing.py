@@ -12,7 +12,7 @@ from app.db.session import get_db
 from app.lookups import HUBSPOT_PORTAL_ID, LIFECYCLE_LABEL_MAP, TEAM_OWNERS
 from app.models.mart import MartDailyLeads, MartOwnerActivity, MartUncontactedLead
 from app.models.staging import StgContact
-from app.services.transform import MQL_STAGES, SQL_STAGES
+from app.services.transform import MQL_STAGES, contact_deal_counts
 
 
 def _iso_week_to_display(year_week: str) -> str:
@@ -105,6 +105,28 @@ def daily_leads(
     return {"data": list(daily.values())}
 
 
+# ─── MQL / SQL 기준 ───────────────────────────────────────────
+# - SQL 전환: 연락처에 연결된 딜(딜카드)이 1개 이상 (회사에만 연결된 딜은 제외)
+# - MQL: lifecycle이 MQL 이상이거나, 연결된 딜이 있는 연락처
+# - 전환율 = SQL 전환 리드 / MQL 리드 (생성월 기준)
+
+
+def _year_contacts(db: Session, year: int, month: int | None = None):
+    """연도(·월) 생성 연락처 + 딜 수 + MQL/SQL 여부."""
+    q = db.query(StgContact).filter(StgContact.create_year == year)
+    if month:
+        q = q.filter(StgContact.create_year_month == f"{year}-{month:02d}")
+    contacts = q.order_by(StgContact.createdate).all()
+    deals = contact_deal_counts(db, [c.hs_object_id for c in contacts])
+    result = []
+    for c in contacts:
+        n = deals.get(c.hs_object_id, 0)
+        is_sql = n > 0
+        is_mql = is_sql or c.lifecyclestage in MQL_STAGES
+        result.append((c, n, is_mql, is_sql))
+    return result
+
+
 @router.get("/marketing/monthly-leads")
 def monthly_leads(
     year: int | None = Query(None),
@@ -112,31 +134,24 @@ def monthly_leads(
 ):
     """월별(1~12월) 리드 생성 수 + MQL→SQL 전환율 (생성월 기준).
 
-    - MQL 리드: 해당 월 생성 리드 중 현재 lifecycle이 MQL 이상
-    - SQL 전환 리드: 그중 현재 lifecycle이 SQL 이상
+    - MQL 리드: lifecycle MQL 이상 또는 연결된 딜이 있는 리드
+    - SQL 전환 리드: 연락처에 연결된 딜이 1개 이상인 리드
     - 전환율 = SQL 전환 리드 / MQL 리드
     """
     target_year = year or datetime.now().year
-    contacts = (
-        db.query(StgContact.create_year_month, StgContact.lifecyclestage)
-        .filter(StgContact.create_year == target_year)
-        .all()
-    )
 
     months = {
         m: {"month": m, "year_month": f"{target_year}-{m:02d}",
             "lead_count": 0, "mql_count": 0, "sql_count": 0}
         for m in range(1, 13)
     }
-    for ym, stage in contacts:
-        if not ym:
+    for c, _n, is_mql, is_sql in _year_contacts(db, target_year):
+        if not c.create_year_month:
             continue
-        row = months[int(ym[5:7])]
+        row = months[int(c.create_year_month[5:7])]
         row["lead_count"] += 1
-        if stage in MQL_STAGES:
-            row["mql_count"] += 1
-        if stage in SQL_STAGES:
-            row["sql_count"] += 1
+        row["mql_count"] += int(is_mql)
+        row["sql_count"] += int(is_sql)
 
     data = []
     for row in months.values():
@@ -161,18 +176,12 @@ def mql_leads(
     month: int | None = Query(None),
     db: Session = Depends(get_db),
 ):
-    """월별 MQL 전환율 근거: 생성월 기준 MQL 이상 리드 목록 (SQL 전환 여부 포함).
+    """월별 MQL 전환율 근거: 생성월 기준 MQL 리드 목록 (딜 수·SQL 전환 여부 포함).
 
     month 생략 시 해당 연도 전체 (화면에서 월별로 필터링).
     """
     target_year = year or datetime.now().year
-    q = db.query(StgContact).filter(
-        StgContact.create_year == target_year,
-        StgContact.lifecyclestage.in_(MQL_STAGES),
-    )
-    if month:
-        q = q.filter(StgContact.create_year_month == f"{target_year}-{month:02d}")
-    rows = q.order_by(StgContact.createdate).all()
+    rows = [r for r in _year_contacts(db, target_year, month) if r[2]]
 
     return {
         "year": target_year,
@@ -188,10 +197,11 @@ def mql_leads(
                 "email": c.email,
                 "owner_name": c.owner_name,
                 "stage": LIFECYCLE_LABEL_MAP.get(c.lifecyclestage or "", c.lifecyclestage),
-                "is_sql": c.lifecyclestage in SQL_STAGES,
+                "deal_count": n,
+                "is_sql": is_sql,
                 "source": c.original_source_label,
             }
-            for c in rows
+            for c, n, _is_mql, is_sql in rows
         ],
     }
 
@@ -313,7 +323,7 @@ def uncontacted_leads(
     limit: int = Query(0, description="0=전체"),
     db: Session = Depends(get_db),
 ):
-    """미처리 리드 리스트 (3일+ 미컨택)."""
+    """MQL 미전환 리드 리스트 (MQL 리드 중 연락처에 연결된 딜 없음)."""
     q = db.query(MartUncontactedLead)
     if owner:
         q = q.filter(MartUncontactedLead.owner_name == owner)
@@ -338,6 +348,7 @@ def uncontacted_leads(
                 "phone": r.phone,
                 "owner_name": r.owner_name,
                 "lifecyclestage": r.lifecyclestage,
+                "stage_label": LIFECYCLE_LABEL_MAP.get(r.lifecyclestage or "", r.lifecyclestage),
                 "lead_status": r.lead_status,
                 "source": r.original_source_label,
                 "createdate": r.createdate.isoformat() if r.createdate else None,

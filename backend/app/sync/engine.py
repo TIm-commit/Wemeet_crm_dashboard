@@ -16,7 +16,7 @@ from typing import Any
 
 import json
 
-from sqlalchemy import inspect
+from sqlalchemy import inspect, text
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
@@ -113,7 +113,7 @@ def _upsert_batch(
     """SQLite ON CONFLICT DO UPDATE로 배치 Upsert 처리.
 
     PRD 4.3: hs_object_id를 PK로 사용하여 Upsert.
-    PRD 4.6: 동일 레코드에 대해 API 응답의 수정 시각이 로컬 DB보다 앞설 경우에만 업데이트.
+    PRD 4.6: 동일 레코드에 대해 API 응답의 수정 시각이 로컬 DB와 같거나 앞설 경우 업데이트.
     """
     if not rows:
         return 0
@@ -140,12 +140,14 @@ def _upsert_batch(
             .on_conflict_do_update(
                 index_elements=["hs_object_id"],
                 set_=update_columns,
-                # Conflict Resolution: API 수정 시각이 로컬보다 최신일 때만 업데이트
+                # Conflict Resolution: API 수정 시각이 로컬과 같거나 최신일 때 업데이트
+                # (같을 때도 갱신: num_associated_deals 같은 계산 프로퍼티는
+                #  수정 시각 변화 없이 값이 바뀔 수 있고, 백필 시 새 프로퍼티를 채워야 함)
                 where=(
                     table.c.hs_lastmodifieddate.is_(None)
                     | (
                         sqlite_insert(table).excluded.hs_lastmodifieddate
-                        > table.c.hs_lastmodifieddate
+                        >= table.c.hs_lastmodifieddate
                     )
                 ),
             )
@@ -155,6 +157,32 @@ def _upsert_batch(
 
     db.commit()
     return total_affected
+
+
+# 나중에 추가한 동기화 프로퍼티: 어느 레코드에도 키가 없으면 1회 전체 동기화로 채운다
+BACKFILL_PROPERTIES: dict[str, list[str]] = {
+    "contacts": ["num_associated_deals"],
+}
+
+
+def _missing_new_properties(db: Session, model_class: type, object_type: str) -> bool:
+    """BACKFILL_PROPERTIES 중 raw_properties에 한 번도 들어온 적 없는 키가 있으면 True."""
+    table = model_class.__tablename__
+    for prop in BACKFILL_PROPERTIES.get(object_type, []):
+        if not db.query(model_class.hs_object_id).first():
+            return False  # 빈 테이블은 어차피 전체 동기화
+        found = db.execute(
+            # raw_properties는 문자열로 한 번 더 감싸 저장될 수 있어 두 형태 모두 처리
+            text(
+                f"SELECT 1 FROM {table} WHERE json_type("
+                "CASE json_type(raw_properties) WHEN 'text' THEN json_extract(raw_properties, '$') "
+                "ELSE raw_properties END, :path) IS NOT NULL LIMIT 1"
+            ),
+            {"path": f"$.{prop}"},
+        ).first()
+        if not found:
+            return True
+    return False
 
 
 async def incremental_sync(object_type: str) -> dict[str, Any]:
@@ -185,6 +213,11 @@ async def incremental_sync(object_type: str) -> dict[str, Any]:
 
     try:
         # 1) HubSpot API 호출 (증분 또는 전체)
+        #    동기화 프로퍼티가 추가된 경우, 기존 레코드에 값이 없으므로 1회 전체 동기화
+        if meta.last_successful_sync_at and _missing_new_properties(db, model_class, object_type):
+            logger.info("[%s] New properties detected -> full sync (backfill)", object_type)
+            meta.last_successful_sync_at = None
+
         if meta.last_successful_sync_at:
             logger.info(
                 "[%s] Incremental sync since %s",

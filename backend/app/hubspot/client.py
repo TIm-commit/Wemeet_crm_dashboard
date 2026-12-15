@@ -34,7 +34,7 @@ PROPERTIES_MAP: dict[str, list[str]] = {
         "lifecyclestage", "hs_lead_status", "hubspot_owner_id", "createdate",
         "hs_lastmodifieddate", "hs_analytics_source", "hs_latest_source",
         "hs_latest_source_data_1", "num_conversion_events",
-        "recent_conversion_event_name",
+        "recent_conversion_event_name", "num_associated_deals",
     ],
     "companies": [
         "name", "domain", "industry", "phone", "city", "country",
