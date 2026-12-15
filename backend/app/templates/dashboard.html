@@ -1426,7 +1426,8 @@ async function loadDailyLeads() {
 
 // 일자별 차트 팝업: 회사명 목록 (최대 15줄)
 function dailyCompanyLines(row) {
-    if (!row || !row.companies || !row.companies.length) return ['생성된 연락처 없음'];
+    if (!row || !row.lead_count) return ['생성된 연락처 없음'];
+    if (!row.companies || !row.companies.length) return ['회사 정보를 불러오지 못했습니다', '(앱 재시작 후 다시 확인)'];
     const map = new Map();
     row.companies.forEach(c => {
         const e = map.get(c.name) || { n: 0, sql: false };

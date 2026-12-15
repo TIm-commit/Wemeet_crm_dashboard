@@ -10,8 +10,26 @@ from datetime import datetime
 _this_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in dir() else os.getcwd()
 if os.path.exists("/mount/src/wemeet_crm_dashboard"):
     _this_dir = "/mount/src/wemeet_crm_dashboard"
-sys.path.insert(0, os.path.join(_this_dir, "backend"))
+_backend_path = os.path.join(_this_dir, "backend")
+if _backend_path not in sys.path:
+    sys.path.insert(0, _backend_path)
 os.chdir(_this_dir)
+
+# ── backend 코드 변경 시 모듈 다시 불러오기 ──
+# Streamlit은 이 스크립트만 다시 실행하고, 한 번 import한 backend/app 모듈은 프로세스에 남겨 둔다.
+# 배포로 backend 코드가 바뀌어도 옛 코드가 계속 실행되는 것을 막기 위해, 소스 수정 시각이 바뀌면 app.* 모듈을 비운다.
+import glob as _glob
+
+def _backend_signature() -> float:
+    files = _glob.glob(os.path.join(_backend_path, "app", "**", "*.py"), recursive=True)
+    return max((os.path.getmtime(f) for f in files), default=0.0)
+
+_sig = _backend_signature()
+if "app" in sys.modules and getattr(sys.modules["app"], "_code_sig", None) != _sig:
+    for _name in [m for m in list(sys.modules) if m == "app" or m.startswith("app.")]:
+        del sys.modules[_name]
+import app as _app_pkg  # noqa: E402
+_app_pkg._code_sig = _sig
 
 import streamlit as st
 
