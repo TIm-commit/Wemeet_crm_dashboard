@@ -1726,7 +1726,7 @@ async function loadUncontactedLeads() {
 
     // 테이블 제목에 건수 표시
     const tableTitle = document.querySelector('#tab-activity .table-card h3');
-    if (tableTitle) tableTitle.innerHTML = `<span style="color:var(--red)">MQL 미전환 리드 리스트</span> <span style="font-size:13px;color:var(--text-muted);font-weight:400">${json.total_count}건 · 기준: MQL 리드 중 연락처에 연결된 딜카드 없음</span>`;
+    if (tableTitle) tableTitle.innerHTML = `<span style="color:var(--red)">MQL 미전환 리드 리스트</span> <span style="font-size:13px;color:var(--text-muted);font-weight:400">${json.total_count}건 · 기준: lifecycle 단계 MQL 이상 + 딜카드 연결 없음</span>`;
 
     const tbody = document.getElementById('uncontacted-body');
     tbody.innerHTML = '';
