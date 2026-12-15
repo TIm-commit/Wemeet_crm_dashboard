@@ -78,7 +78,8 @@ class HubSpotClient:
         for attempt in range(MAX_RETRIES):
             response = await client.request(method, url, headers=self.headers, **kwargs)
 
-            if response.status_code == 200:
+            # 207: batch API에서 일부 입력에 결과가 없을 때 (연결 없는 딜 등) — 정상 응답
+            if response.status_code in (200, 207):
                 return response.json()
 
             if response.status_code == 401:
@@ -202,3 +203,19 @@ class HubSpotClient:
     ) -> list[dict[str, Any]]:
         """Incremental Sync용: 특정 시점 이후 수정된 객체만 가져옴."""
         return await self.search_objects(object_type, after_date=since)
+
+    async def get_deal_contact_associations(self, deal_ids: list[int]) -> list[tuple[int, int]]:
+        """딜 ID 목록 → (deal_id, contact_id) 연결 목록. associations v4 batch read (1,000건 단위)."""
+        url = f"{self.base_url}/crm/v4/associations/deals/contacts/batch/read"
+        pairs: list[tuple[int, int]] = []
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            for i in range(0, len(deal_ids), 1000):
+                chunk = deal_ids[i:i + 1000]
+                body = {"inputs": [{"id": str(d)} for d in chunk]}
+                data = await self._request_with_retry(client, "POST", url, json=body)
+                for r in data.get("results", []):
+                    deal_id = int(r["from"]["id"])
+                    for t in r.get("to", []):
+                        pairs.append((deal_id, int(t["toObjectId"])))
+                logger.info("[deal_contacts] batch %d-%d: 누적 연결 %d건", i, i + len(chunk), len(pairs))
+        return pairs

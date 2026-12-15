@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import BigInteger, String, Numeric, DateTime, Boolean, JSON, Text, func
+from sqlalchemy import BigInteger, Integer, String, Numeric, DateTime, Boolean, JSON, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -189,6 +189,22 @@ class RawCall(Base):
 
 
 # 모델 → 객체 유형 매핑 (sync engine에서 사용)
+class RawDealContact(Base):
+    """Raw Layer - 딜카드 ↔ 연락처 연결 (HubSpot associations v4).
+
+    동기화 때마다 전체를 새로 받아 교체한다. SQL 전환 판단 기준(딜카드와 연결된 연락처).
+    """
+
+    __tablename__ = "raw_deal_contacts"
+
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
+    deal_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    contact_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    synced_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
 RAW_MODEL_MAP = {
     "deals": RawDeal,
     "contacts": RawContact,

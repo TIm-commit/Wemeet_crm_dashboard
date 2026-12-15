@@ -9,7 +9,6 @@ ETL 흐름:
   raw_calls     ┘→ stg_engagements → mart_owner_activity
 """
 
-import json
 import logging
 from datetime import datetime, timezone, timedelta
 
@@ -391,25 +390,23 @@ def transform_engagements_to_staging(db: Session) -> int:
 # ─── Staging → Mart (일자별 리드) ────────────────────────────────
 
 
-def contact_deal_counts(db: Session, ids: list) -> dict:
-    """연락처 ID → 연결된 딜 수 (HubSpot num_associated_deals, raw_properties에서 읽음)."""
+def contact_deal_counts(db: Session, ids: list | None = None) -> dict:
+    """연락처 ID → 연결된 딜카드 수 (raw_deal_contacts, HubSpot associations 기준).
+
+    ids가 None이면 연결된 모든 연락처를 반환.
+    """
+    from sqlalchemy import func as sa_func
+    from app.models.raw import RawDealContact
+
+    q = db.query(RawDealContact.contact_id, sa_func.count(sa_func.distinct(RawDealContact.deal_id)))
+    if ids is None:
+        return dict(q.group_by(RawDealContact.contact_id).all())
     counts: dict = {}
     for i in range(0, len(ids), 900):
         chunk = ids[i:i + 900]
-        for cid, props in (
-            db.query(RawContact.hs_object_id, RawContact.raw_properties)
-            .filter(RawContact.hs_object_id.in_(chunk))
-            .all()
-        ):
-            if isinstance(props, str):  # 문자열로 한 번 더 감싸 저장된 경우
-                try:
-                    props = json.loads(props)
-                except ValueError:
-                    props = {}
-            try:
-                counts[cid] = int(float((props or {}).get("num_associated_deals") or 0))
-            except (TypeError, ValueError):
-                counts[cid] = 0
+        counts.update(dict(
+            q.filter(RawDealContact.contact_id.in_(chunk)).group_by(RawDealContact.contact_id).all()
+        ))
     return counts
 
 
@@ -418,7 +415,6 @@ def aggregate_daily_leads(db: Session) -> int:
     db.execute(text("DELETE FROM mart_daily_leads"))
 
     contacts = db.query(StgContact).filter(StgContact.create_date_str.isnot(None)).all()
-    deal_counts = contact_deal_counts(db, [c.hs_object_id for c in contacts])
 
     buckets: dict[tuple, list] = {}
     for c in contacts:
@@ -430,8 +426,8 @@ def aggregate_daily_leads(db: Session) -> int:
     for key, leads in buckets.items():
         date_str, ym, yw, source = key
         total = len(leads)
-        # MQL: lifecycle MQL 이상 또는 연락처에 연결된 딜이 있음
-        mql = sum(1 for c in leads if c.lifecyclestage in MQL_STAGES or deal_counts.get(c.hs_object_id, 0) > 0)
+        # MQL = 모든 연락처 (SQL = 딜카드 연결 연락처는 marketing API에서 계산)
+        mql = total
         rate = round(mql / total * 100, 2) if total > 0 else 0
 
         db.add(MartDailyLeads(

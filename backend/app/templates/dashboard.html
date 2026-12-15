@@ -565,7 +565,8 @@
             <div class="chart-container"><canvas id="chart-channel-leads"></canvas></div>
         </div>
         <div class="chart-card">
-            <h3 id="monthly-mql-title">월별 MQL 전환율 <span style="font-size:12px; color:var(--text-muted); font-weight:400">- SQL(딜카드 생성) / MQL 리드 (생성월 기준) · 막대 클릭 시 리드 목록</span></h3>
+            <h3 id="monthly-mql-title">월별 MQL 전환율 <span style="font-size:12px; color:var(--text-muted); font-weight:400">- SQL(딜카드 연결 연락처) / MQL(전체 연락처), 생성월 기준 · 막대 클릭 시 목록</span></h3>
+            <div id="deal-link-warning" style="display:none; color:var(--red); font-size:12px; margin:-8px 0 8px"></div>
             <div class="chart-container" style="cursor:pointer"><canvas id="chart-monthly-mql"></canvas></div>
         </div>
     </div>
@@ -576,13 +577,13 @@
             <h3 id="mql-leads-title" style="margin:0"></h3>
             <div style="display:flex; gap:8px; align-items:center">
                 <button class="mql-filter-btn" data-filter="all" onclick="setMqlLeadFilter('all')">전체 MQL</button>
-                <button class="mql-filter-btn" data-filter="sql" onclick="setMqlLeadFilter('sql')">SQL 전환</button>
-                <button class="mql-filter-btn" data-filter="nonsql" onclick="setMqlLeadFilter('nonsql')">미전환</button>
+                <button class="mql-filter-btn" data-filter="sql" onclick="setMqlLeadFilter('sql')">SQL (딜 연결)</button>
+                <button class="mql-filter-btn" data-filter="nonsql" onclick="setMqlLeadFilter('nonsql')">딜 없음</button>
                 <button class="mql-filter-btn" onclick="closeMqlLeads()">닫기 ✕</button>
             </div>
         </div>
         <div id="mql-leads-summary" style="font-size:13px; color:var(--text-muted); margin-bottom:4px"></div>
-        <div style="font-size:12px; color:var(--text-muted); margin-bottom:12px">기준 · SQL 전환: 연락처에 연결된 딜카드 1개 이상 · MQL: lifecycle MQL 이상 또는 딜카드 보유 (회사에만 연결된 딜 제외)</div>
+        <div style="font-size:12px; color:var(--text-muted); margin-bottom:12px">기준 · MQL: 해당 월에 생성된 모든 연락처 · SQL: 그중 딜카드와 연결된 연락처 (회사에만 연결된 딜은 제외)</div>
         <div style="max-height:560px; overflow:auto">
             <table>
                 <thead>
@@ -1382,8 +1383,9 @@ async function loadDailyLeads() {
     const lastDay = new Date(y, m, 0).getDate();
     const days = Array.from({ length: lastDay }, (_, i) => `${ym}-${String(i + 1).padStart(2, '0')}`);
     const labels = days.map(d => d.slice(8) + '일');
-    const counts = days.map(d => byDate[d] ? byDate[d].lead_count - byDate[d].mql_count : 0);
-    const mqls = days.map(d => byDate[d] ? byDate[d].mql_count : 0);
+    // MQL(딜 없음) + SQL(딜카드 연결) = 생성 연락처 수
+    const counts = days.map(d => byDate[d] ? byDate[d].lead_count - (byDate[d].sql_count || 0) : 0);
+    const mqls = days.map(d => byDate[d] ? (byDate[d].sql_count || 0) : 0);
 
     if (charts.dailyLeads) charts.dailyLeads.destroy();
     charts.dailyLeads = new Chart(document.getElementById('chart-daily-leads'), {
@@ -1391,8 +1393,8 @@ async function loadDailyLeads() {
         data: {
             labels,
             datasets: [
-                { label: '일반 리드', data: counts, backgroundColor: '#3b82f6', borderRadius: 4 },
-                { label: 'MQL', data: mqls, backgroundColor: '#22c55e', borderRadius: 4 },
+                { label: 'MQL (딜 없음)', data: counts, backgroundColor: '#22c55e', borderRadius: 4 },
+                { label: 'SQL (딜카드 연결)', data: mqls, backgroundColor: '#a855f7', borderRadius: 4 },
             ]
         },
         options: {
@@ -1422,8 +1424,8 @@ async function loadMonthlyLeads() {
         data: {
             labels,
             datasets: [
-                { label: '일반 리드', data: data.map(d => d.lead_count - d.mql_count), backgroundColor: '#3b82f6', borderRadius: 4 },
-                { label: 'MQL', data: data.map(d => d.mql_count), backgroundColor: '#22c55e', borderRadius: 4 },
+                { label: 'MQL (딜 없음)', data: data.map(d => d.lead_count - d.sql_count), backgroundColor: '#22c55e', borderRadius: 4 },
+                { label: 'SQL (딜카드 연결)', data: data.map(d => d.sql_count), backgroundColor: '#a855f7', borderRadius: 4 },
             ]
         },
         options: {
@@ -1445,8 +1447,8 @@ async function loadMonthlyLeads() {
             datasets: [
                 { type: 'line', label: '전환율(%)', data: data.map(d => d.sql_rate), yAxisID: 'y1',
                   borderColor: '#f59e0b', backgroundColor: '#f59e0b', tension: 0.3, spanGaps: true, order: 0 },
-                { type: 'bar', label: 'MQL 리드', data: data.map(d => d.mql_count), backgroundColor: '#22c55e', borderRadius: 4, order: 1 },
-                { type: 'bar', label: 'SQL 전환', data: data.map(d => d.sql_count), backgroundColor: '#a855f7', borderRadius: 4, order: 1 },
+                { type: 'bar', label: 'MQL (연락처)', data: data.map(d => d.mql_count), backgroundColor: '#22c55e', borderRadius: 4, order: 1 },
+                { type: 'bar', label: 'SQL (딜카드 연결)', data: data.map(d => d.sql_count), backgroundColor: '#a855f7', borderRadius: 4, order: 1 },
             ]
         },
         options: {
@@ -1471,6 +1473,16 @@ async function loadMonthlyLeads() {
 
     closeMqlLeads();
 
+    // 딜-연락처 연결 데이터 상태: 비어 있으면 0%가 '데이터 없음' 때문임을 알림
+    const warn = document.getElementById('deal-link-warning');
+    if (!json.deal_link_count) {
+        warn.style.display = '';
+        warn.textContent = '⚠ 딜카드-연락처 연결 정보가 없습니다. 상단 🔄 동기화를 실행하세요.'
+            + (json.deal_link_error ? ` (오류: ${json.deal_link_error.slice(0, 120)})` : '');
+    } else {
+        warn.style.display = 'none';
+    }
+
     // KPI: 선택 연도 MQL 전환율
     document.getElementById('kpi-mql-rate').textContent = json.total_sql_rate == null ? '-' : json.total_sql_rate + '%';
     document.getElementById('kpi-mql-rate-sub').textContent =
@@ -1494,7 +1506,7 @@ async function showMqlLeads(year, monthRow) {
 
     const sql = rows.filter(d => d.is_sql).length;
     const rate = rows.length ? (sql / rows.length * 100).toFixed(1) + '%' : '-';
-    document.getElementById('mql-leads-title').textContent = `${year}년 ${month}월 생성 MQL 리드 목록`;
+    document.getElementById('mql-leads-title').textContent = `${year}년 ${month}월 생성 연락처(MQL) 목록`;
     document.getElementById('mql-leads-summary').innerHTML =
         `MQL <b>${fmt(rows.length)}</b>건 · SQL 전환 <b style="color:#a855f7">${fmt(sql)}</b>건 · ` +
         `미전환 <b>${fmt(rows.length - sql)}</b>건 · 전환율 <b style="color:#f59e0b">${rate}</b>` +

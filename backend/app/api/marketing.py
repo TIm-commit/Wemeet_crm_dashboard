@@ -11,8 +11,10 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.lookups import HUBSPOT_PORTAL_ID, LIFECYCLE_LABEL_MAP, TEAM_OWNERS
 from app.models.mart import MartDailyLeads, MartOwnerActivity, MartUncontactedLead
+from app.models.raw import RawDealContact
 from app.models.staging import StgContact
-from app.services.transform import MQL_STAGES, contact_deal_counts
+from app.models.sync_metadata import SyncMetadata
+from app.services.transform import contact_deal_counts
 
 
 def _iso_week_to_display(year_week: str) -> str:
@@ -81,7 +83,20 @@ def daily_leads(
     source: str | None = Query(None),
     db: Session = Depends(get_db),
 ):
-    """일자별 리드 생성 수."""
+    """일자별 리드(MQL) 생성 수 + SQL(딜카드 연결) 수."""
+    if year_month:
+        y, m = int(year_month[:4]), int(year_month[5:7])
+        daily_rows: dict[str, dict] = {}
+        for c, _n, is_sql in _year_contacts(db, y, m):
+            if source and c.original_source_label != source:
+                continue
+            d = daily_rows.setdefault(c.create_date_str, {
+                "date": c.create_date_str, "lead_count": 0, "mql_count": 0, "sql_count": 0})
+            d["lead_count"] += 1
+            d["mql_count"] += 1
+            d["sql_count"] += int(is_sql)
+        return {"data": [daily_rows[k] for k in sorted(daily_rows)]}
+
     q = db.query(MartDailyLeads)
     if year_month:
         q = q.filter(MartDailyLeads.year_month == year_month)
@@ -106,25 +121,29 @@ def daily_leads(
 
 
 # ─── MQL / SQL 기준 ───────────────────────────────────────────
-# - SQL 전환: 연락처에 연결된 딜(딜카드)이 1개 이상 (회사에만 연결된 딜은 제외)
-# - MQL: lifecycle이 MQL 이상이거나, 연결된 딜이 있는 연락처
-# - 전환율 = SQL 전환 리드 / MQL 리드 (생성월 기준)
+# - MQL: 모든 연락처 (생성월 기준)
+# - SQL: 그중 딜카드와 연결된 연락처 (HubSpot 딜 ↔ 연락처 연결, raw_deal_contacts)
+# - 전환율 = SQL / MQL
+
+
+def _deal_link_status(db: Session) -> dict:
+    """딜-연락처 연결 데이터 상태 (0건이면 화면에 경고)."""
+    meta = db.query(SyncMetadata).filter(SyncMetadata.object_type == "deal_contacts").first()
+    return {
+        "deal_link_count": db.query(RawDealContact).count(),
+        "deal_link_synced_at": meta.last_successful_sync_at.isoformat() if meta and meta.last_successful_sync_at else None,
+        "deal_link_error": meta.last_error if meta else None,
+    }
 
 
 def _year_contacts(db: Session, year: int, month: int | None = None):
-    """연도(·월) 생성 연락처 + 딜 수 + MQL/SQL 여부."""
+    """연도(·월) 생성 연락처 + 연결 딜 수 + SQL 여부."""
     q = db.query(StgContact).filter(StgContact.create_year == year)
     if month:
         q = q.filter(StgContact.create_year_month == f"{year}-{month:02d}")
     contacts = q.order_by(StgContact.createdate).all()
     deals = contact_deal_counts(db, [c.hs_object_id for c in contacts])
-    result = []
-    for c in contacts:
-        n = deals.get(c.hs_object_id, 0)
-        is_sql = n > 0
-        is_mql = is_sql or c.lifecyclestage in MQL_STAGES
-        result.append((c, n, is_mql, is_sql))
-    return result
+    return [(c, deals.get(c.hs_object_id, 0), deals.get(c.hs_object_id, 0) > 0) for c in contacts]
 
 
 @router.get("/marketing/monthly-leads")
@@ -132,12 +151,7 @@ def monthly_leads(
     year: int | None = Query(None),
     db: Session = Depends(get_db),
 ):
-    """월별(1~12월) 리드 생성 수 + MQL→SQL 전환율 (생성월 기준).
-
-    - MQL 리드: lifecycle MQL 이상 또는 연결된 딜이 있는 리드
-    - SQL 전환 리드: 연락처에 연결된 딜이 1개 이상인 리드
-    - 전환율 = SQL 전환 리드 / MQL 리드
-    """
+    """월별(1~12월) MQL(연락처) 수 + SQL(딜카드 연결) 수 + 전환율 (생성월 기준)."""
     target_year = year or datetime.now().year
 
     months = {
@@ -145,12 +159,12 @@ def monthly_leads(
             "lead_count": 0, "mql_count": 0, "sql_count": 0}
         for m in range(1, 13)
     }
-    for c, _n, is_mql, is_sql in _year_contacts(db, target_year):
+    for c, _n, is_sql in _year_contacts(db, target_year):
         if not c.create_year_month:
             continue
         row = months[int(c.create_year_month[5:7])]
         row["lead_count"] += 1
-        row["mql_count"] += int(is_mql)
+        row["mql_count"] += 1
         row["sql_count"] += int(is_sql)
 
     data = []
@@ -167,6 +181,7 @@ def monthly_leads(
         "total_mql": total_mql,
         "total_sql": total_sql,
         "total_sql_rate": round(total_sql / total_mql * 100, 1) if total_mql else None,
+        **_deal_link_status(db),
     }
 
 
@@ -176,12 +191,12 @@ def mql_leads(
     month: int | None = Query(None),
     db: Session = Depends(get_db),
 ):
-    """월별 MQL 전환율 근거: 생성월 기준 MQL 리드 목록 (딜 수·SQL 전환 여부 포함).
+    """월별 MQL 전환율 근거: 생성월 기준 연락처(MQL) 목록 + 딜카드 연결(SQL) 여부.
 
     month 생략 시 해당 연도 전체 (화면에서 월별로 필터링).
     """
     target_year = year or datetime.now().year
-    rows = [r for r in _year_contacts(db, target_year, month) if r[2]]
+    rows = _year_contacts(db, target_year, month)
 
     return {
         "year": target_year,
@@ -201,7 +216,7 @@ def mql_leads(
                 "is_sql": is_sql,
                 "source": c.original_source_label,
             }
-            for c, n, _is_mql, is_sql in rows
+            for c, n, is_sql in rows
         ],
     }
 
