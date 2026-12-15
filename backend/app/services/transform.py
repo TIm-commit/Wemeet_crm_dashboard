@@ -410,6 +410,27 @@ def contact_deal_counts(db: Session, ids: list | None = None) -> dict:
     return counts
 
 
+def contact_deal_stages(db: Session, ids: list) -> dict:
+    """연락처 ID → 연결된 딜카드 목록 [{stage, dealname}] (퍼널 순서, raw_deal_contacts + stg_deals)."""
+    from app.models.raw import RawDealContact
+
+    result: dict = {}
+    for i in range(0, len(ids), 900):
+        chunk = ids[i:i + 900]
+        rows = (
+            db.query(RawDealContact.contact_id, StgDeal.dealstage_label, StgDeal.stage_order, StgDeal.dealname)
+            .join(StgDeal, StgDeal.hs_object_id == RawDealContact.deal_id)
+            .filter(RawDealContact.contact_id.in_(chunk))
+            .all()
+        )
+        for cid, stage, order, name in rows:
+            result.setdefault(cid, []).append((order if order is not None else 99, stage or "(단계 없음)", name))
+    return {
+        cid: [{"stage": st, "dealname": nm} for _o, st, nm in sorted(v, key=lambda x: x[0])]
+        for cid, v in result.items()
+    }
+
+
 def aggregate_daily_leads(db: Session) -> int:
     """stg_contacts → mart_daily_leads 집계 (PRD 3.2.1)."""
     db.execute(text("DELETE FROM mart_daily_leads"))

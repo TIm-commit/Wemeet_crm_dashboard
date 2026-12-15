@@ -172,6 +172,12 @@
         .mql-filter-btn.active { background: #3b82f6; border-color: #3b82f6; color: #fff; }
         .mql-leads-link { color: #60a5fa; text-decoration: none; }
         #mql-leads-section th, #mql-leads-section td { white-space: nowrap; }
+        /* 목록 스크롤 시 머리글 고정 */
+        #mql-leads-section thead th {
+            position: sticky; top: 0; z-index: 2;
+            background: var(--surface);
+            box-shadow: inset 0 -1px 0 var(--border);
+        }
         #mql-leads-section td:nth-child(3), #mql-leads-section td:nth-child(4) { white-space: normal; min-width: 120px; }
         .mql-leads-link:hover { text-decoration: underline; }
 
@@ -190,6 +196,8 @@
         .stage-badge.prop { background: #1f2d1f; color: #86efac; }
         .stage-badge.nego { background: #3b1f1f; color: #fca5a5; }
         .stage-badge.won { background: #14532d; color: #86efac; }
+        .stage-badge.lost { background: #3f1d1d; color: #f87171; }
+        .stage-badge.pend { background: #27303f; color: #94a3b8; }
 
         /* ── Drill-down Panel ── */
         .drilldown {
@@ -586,7 +594,7 @@
         </div>
         <div id="mql-leads-summary" style="font-size:13px; color:var(--text-muted); margin-bottom:4px"></div>
         <div style="font-size:12px; color:var(--text-muted); margin-bottom:12px">기준 · MQL: 해당 월에 생성된 모든 연락처 · SQL: 그중 딜카드와 연결된 연락처 (회사에만 연결된 딜은 제외)</div>
-        <div style="max-height:560px; overflow:auto">
+        <div id="mql-leads-scroll" style="max-height:560px; overflow:auto">
             <table>
                 <thead>
                     <tr>
@@ -595,7 +603,7 @@
                         <th>이름</th>
                         <th>회사</th>
                         <th>담당자</th>
-                        <th>현재 단계</th>
+                        <th title="SQL은 딜카드 단계, 그 외는 연락처 단계">현재 단계</th>
                         <th class="right">연결 딜</th>
                         <th>SQL 전환</th>
                         <th>유입 채널</th>
@@ -1565,6 +1573,7 @@ function renderMqlLeads() {
     const list = filter === 'sql' ? rows.filter(d => d.is_sql)
                : filter === 'nonsql' ? rows.filter(d => !d.is_sql) : rows;
     const tbody = document.getElementById('mql-leads-body');
+    document.getElementById('mql-leads-scroll').scrollTop = 0;
     if (!list.length) {
         tbody.innerHTML = '<tr><td colspan="10" style="text-align:center; color:var(--text-muted)">해당 리드가 없습니다</td></tr>';
         return;
@@ -1576,13 +1585,28 @@ function renderMqlLeads() {
             <td style="font-weight:600">${escHtml(d.name)}</td>
             <td>${escHtml(d.company || '-')}</td>
             <td>${escHtml(d.owner_name || '미배정')}</td>
-            <td>${escHtml(d.stage || '-')}</td>
+            <td>${mqlStageCell(d)}</td>
             <td class="right">${d.deal_count ?? 0}</td>
             <td>${d.is_sql ? '<span style="color:#a855f7; font-weight:600">✓ 전환</span>' : '<span style="color:var(--text-muted)">미전환</span>'}</td>
             <td>${escHtml(d.source || '-')}</td>
             <td><a class="mql-leads-link" target="_blank" rel="noopener"
                    href="https://app.hubspot.com/contacts/${portalId}/record/0-1/${encodeURIComponent(d.id)}">열기 ↗</a></td>
         </tr>`).join('');
+}
+
+// 현재 단계: SQL은 딜카드 단계(배지, 마우스 올리면 딜명), 그 외는 연락처 lifecycle 단계
+const DEAL_STAGE_BADGE = {
+    'Qualified Lead': 'ql', 'Discovery': 'disc', 'Appointment': 'appt',
+    'Opportunity': 'opp', 'Proposal': 'prop', 'Negotiation': 'nego', 'Closed Won': 'won',
+    'Lost': 'lost', 'Pending': 'pend',
+};
+function mqlStageCell(d) {
+    if (d.is_sql && d.deal_stages && d.deal_stages.length) {
+        return d.deal_stages.map(x =>
+            `<span class="stage-badge ${DEAL_STAGE_BADGE[x.stage] || ''}" title="${escHtml(x.dealname || '')}">${escHtml(x.stage)}</span>`
+        ).join(' ');
+    }
+    return escHtml(d.stage || '-');
 }
 
 function closeMqlLeads() {

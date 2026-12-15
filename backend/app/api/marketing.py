@@ -14,7 +14,7 @@ from app.models.mart import MartDailyLeads, MartOwnerActivity, MartUncontactedLe
 from app.models.raw import RawDealContact
 from app.models.staging import StgContact
 from app.models.sync_metadata import SyncMetadata
-from app.services.transform import contact_deal_counts
+from app.services.transform import contact_deal_counts, contact_deal_stages
 
 
 def _iso_week_to_display(year_week: str) -> str:
@@ -200,6 +200,8 @@ def mql_leads(
     """
     target_year = year or datetime.now().year
     rows = _year_contacts(db, target_year, month)
+    # SQL 연락처는 현재 단계 대신 연결된 딜카드 단계 표시
+    deal_stages = contact_deal_stages(db, [c.hs_object_id for c, _n, is_sql in rows if is_sql])
 
     return {
         "year": target_year,
@@ -216,6 +218,7 @@ def mql_leads(
                 "owner_name": c.owner_name,
                 "stage": LIFECYCLE_LABEL_MAP.get(c.lifecyclestage or "", c.lifecyclestage),
                 "deal_count": n,
+                "deal_stages": deal_stages.get(c.hs_object_id, []),
                 "is_sql": is_sql,
                 "source": c.original_source_label,
             }
