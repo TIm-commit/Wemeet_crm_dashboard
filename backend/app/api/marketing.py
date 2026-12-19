@@ -2,6 +2,9 @@ from __future__ import annotations
 
 """Marketing & Activity API 엔드포인트 (PRD 3.2.1, 3.2.3)."""
 
+import json
+import re
+import unicodedata
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
@@ -11,10 +14,10 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.lookups import HUBSPOT_PORTAL_ID, LIFECYCLE_LABEL_MAP, TEAM_OWNERS
 from app.models.mart import MartDailyLeads, MartOwnerActivity, MartUncontactedLead
-from app.models.raw import RawDealContact
+from app.models.raw import RawCompany, RawContact, RawDealContact
 from app.models.staging import StgContact
 from app.models.sync_metadata import SyncMetadata
-from app.services.transform import contact_deal_counts, contact_deal_stages
+from app.services.transform import MQL_STAGES, contact_deal_counts, contact_deal_stages
 
 
 def _iso_week_to_display(year_week: str) -> str:
@@ -149,6 +152,95 @@ def _year_contacts(db: Session, year: int, month: int | None = None):
     return [(c, deals.get(c.hs_object_id, 0), deals.get(c.hs_object_id, 0) > 0) for c in contacts]
 
 
+# ─── M3: 회사 기준 MQL → SQL ─────────────────────────────────────
+_CORP_MARKS = [r"\(주\)", "㈜", "주식회사", r"\(유\)", "유한회사"]
+
+
+def _norm_company(name: str | None) -> str:
+    """연결 회사가 없는 연락처용: 회사명 텍스트를 표기 차이 없이 비교하기 위한 키."""
+    s = unicodedata.normalize("NFKC", name or "").strip()
+    m = re.match(r"^\s*\[([^\]]*)\]\s*(.*)$", s)
+    if m:
+        s = m.group(2) or m.group(1)
+    s = s.lower()
+    for mark in _CORP_MARKS:
+        s = re.sub(mark, "", s)
+    return re.sub(r"[\s\.\,\-\_\(\)\[\]'\"·&/]", "", s)
+
+
+def _contact_company_ids(db: Session) -> dict:
+    """연락처 ID → HubSpot 연결 회사 ID (associatedcompanyid)."""
+    out = {}
+    for cid, props in db.query(RawContact.hs_object_id, RawContact.raw_properties).filter(
+        RawContact.is_archived == False  # noqa: E712
+    ):
+        if isinstance(props, str):
+            try:
+                props = json.loads(props)
+            except ValueError:
+                props = {}
+        value = (props or {}).get("associatedcompanyid")
+        if value:
+            out[cid] = str(value)
+    return out
+
+
+def _mql_companies(db: Session) -> tuple[list[dict], int]:
+    """첫 MQL이 나온 회사 목록 (전체 기간).
+
+    - MQL: lifecycle이 MQL 이상인 연락처
+    - 회사: 연락처의 연결 회사, 없으면 회사명 텍스트(표기 차이 무시)
+    - 첫 MQL 시점: 그 회사 MQL 연락처 중 가장 먼저 생성된 연락처의 생성일
+    - SQL: 그 회사 연락처 중 딜카드와 연결된 연락처가 있음
+    반환: (회사 목록, 회사를 알 수 없는 MQL 연락처 수)
+    """
+    comp_ids = _contact_company_ids(db)
+    names = {str(i): n for i, n in db.query(RawCompany.hs_object_id, RawCompany.name)}
+    deal_cnt = contact_deal_counts(db)
+    comps: dict[str, dict] = {}
+    unknown = 0
+    for c in db.query(StgContact).all():
+        is_mql = c.lifecyclestage in MQL_STAGES
+        cid = comp_ids.get(c.hs_object_id)
+        key = f"id:{cid}" if cid else (f"name:{_norm_company(c.company)}" if _norm_company(c.company) else None)
+        if not key:
+            unknown += int(is_mql)
+            continue
+        co = comps.setdefault(key, {
+            "company_id": cid, "name": names.get(cid) or (c.company or "").strip() or "(회사명 없음)",
+            "mql": [], "deal_contacts": [],
+        })
+        if is_mql and c.create_date_str:
+            co["mql"].append(c)
+        if deal_cnt.get(c.hs_object_id):
+            co["deal_contacts"].append(c.hs_object_id)
+
+    stages = contact_deal_stages(db, [x for co in comps.values() if co["mql"] for x in co["deal_contacts"]])
+    result = []
+    for co in comps.values():
+        if not co["mql"]:
+            continue
+        co["mql"].sort(key=lambda c: c.create_date_str)
+        first = co["mql"][0]
+        deals: dict[str, str] = {}
+        for x in co["deal_contacts"]:
+            for d in stages.get(x, []):
+                deals.setdefault(d["dealname"] or "", d["stage"])
+        result.append({
+            "company_id": co["company_id"],
+            "name": co["name"],
+            "first_mql_date": first.create_date_str,
+            "first_mql_ym": first.create_year_month,
+            "owner_name": first.owner_name,
+            "mql_count": len(co["mql"]),
+            "mql_names": [c.full_name or c.email or "(이름 없음)" for c in co["mql"][:5]],
+            "is_sql": bool(co["deal_contacts"]),
+            "deal_count": len(deals),
+            "deal_stages": [{"stage": st, "dealname": nm} for nm, st in deals.items()],
+        })
+    return result, unknown
+
+
 @router.get("/marketing/monthly-leads")
 def monthly_leads(
     year: int | None = Query(None),
@@ -162,6 +254,8 @@ def monthly_leads(
             "lead_count": 0, "mql_count": 0, "sql_count": 0, "channels": {}}
         for m in range(1, 13)
     }
+    for row in months.values():
+        row.update({"mql_contact_count": 0, "co_mql": 0, "co_sql": 0, "co_mql_contacts": 0})
     for c, _n, is_sql in _year_contacts(db, target_year):
         if not c.create_year_month:
             continue
@@ -169,12 +263,30 @@ def monthly_leads(
         row["lead_count"] += 1
         row["mql_count"] += 1
         row["sql_count"] += int(is_sql)
+        row["mql_contact_count"] += int(c.lifecyclestage in MQL_STAGES)  # M2: lifecycle MQL 이상
         ch = c.original_source_label or "(미입력)"  # 연락처 '유입 채널'
         row["channels"][ch] = row["channels"].get(ch, 0) + 1
 
+    # M3: 첫 MQL이 나온 월 기준 회사 수 / 그중 SQL(딜카드) 회사 수
+    companies, unknown_mql = _mql_companies(db)
+    for co in companies:
+        ym = co["first_mql_ym"] or ""
+        if ym[:4] != str(target_year):
+            continue
+        row = months[int(ym[5:7])]
+        row["co_mql"] += 1
+        row["co_sql"] += int(co["is_sql"])
+        row["co_mql_contacts"] += co["mql_count"]
+
+    def pct(a, b):
+        return round(a / b * 100, 1) if b else None
+
     data = []
     for row in months.values():
-        row["sql_rate"] = round(row["sql_count"] / row["mql_count"] * 100, 1) if row["mql_count"] else None
+        row["sql_rate"] = pct(row["sql_count"], row["mql_count"])
+        row["lead_mql_rate"] = pct(row["mql_contact_count"], row["lead_count"])  # M2
+        row["co_rate"] = pct(row["co_sql"], row["co_mql"])  # M3
+        row["co_avg_mql"] = round(row["co_mql_contacts"] / row["co_mql"], 1) if row["co_mql"] else None
         data.append(row)
 
     total_mql = sum(r["mql_count"] for r in data)
@@ -186,6 +298,13 @@ def monthly_leads(
         "total_mql": total_mql,
         "total_sql": total_sql,
         "total_sql_rate": round(total_sql / total_mql * 100, 1) if total_mql else None,
+        # M2 / M3 연간 합계
+        "total_mql_contacts": sum(r["mql_contact_count"] for r in data),
+        "total_lead_mql_rate": pct(sum(r["mql_contact_count"] for r in data), sum(r["lead_count"] for r in data)),
+        "total_co_mql": sum(r["co_mql"] for r in data),
+        "total_co_sql": sum(r["co_sql"] for r in data),
+        "total_co_rate": pct(sum(r["co_sql"] for r in data), sum(r["co_mql"] for r in data)),
+        "unknown_company_mql": unknown_mql,
         **_deal_link_status(db),
     }
 
@@ -196,37 +315,17 @@ def mql_leads(
     month: int | None = Query(None),
     db: Session = Depends(get_db),
 ):
-    """월별 MQL 전환율 근거: 생성월 기준 연락처(MQL) 목록 + 딜카드 연결(SQL) 여부.
-
-    month 생략 시 해당 연도 전체 (화면에서 월별로 필터링).
-    """
+    """M3 근거: 첫 MQL이 나온 회사 목록 + SQL(딜카드) 여부. month 생략 시 연도 전체."""
     target_year = year or datetime.now().year
-    rows = _year_contacts(db, target_year, month)
-    # SQL 연락처는 현재 단계 대신 연결된 딜카드 단계 표시
-    deal_stages = contact_deal_stages(db, [c.hs_object_id for c, _n, is_sql in rows if is_sql])
-
-    return {
-        "year": target_year,
-        "month": month,
-        "portal_id": HUBSPOT_PORTAL_ID,
-        "data": [
-            {
-                "id": str(c.hs_object_id),
-                "month": int(c.create_year_month[5:7]) if c.create_year_month else None,
-                "createdate": c.create_date_str,
-                "name": c.full_name or c.email or "(이름 없음)",
-                "company": c.company,
-                "email": c.email,
-                "owner_name": c.owner_name,
-                "stage": LIFECYCLE_LABEL_MAP.get(c.lifecyclestage or "", c.lifecyclestage),
-                "deal_count": n,
-                "deal_stages": deal_stages.get(c.hs_object_id, []),
-                "is_sql": is_sql,
-                "source": c.original_source_label,
-            }
-            for c, n, is_sql in rows
-        ],
-    }
+    companies, _unknown = _mql_companies(db)
+    rows = []
+    for co in companies:
+        ym = co["first_mql_ym"] or ""
+        if ym[:4] != str(target_year) or (month and int(ym[5:7]) != month):
+            continue
+        rows.append({**co, "month": int(ym[5:7])})
+    rows.sort(key=lambda r: r["first_mql_date"])
+    return {"year": target_year, "month": month, "portal_id": HUBSPOT_PORTAL_ID, "data": rows}
 
 
 @router.get("/marketing/channel-leads")

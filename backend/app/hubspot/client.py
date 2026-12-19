@@ -40,6 +40,7 @@ PROPERTIES_MAP: dict[str, list[str]] = {
         "hs_latest_source_data_1", "num_conversion_events",
         "recent_conversion_event_name", "num_associated_deals",
         "yuib_chaeneol",  # 유입 채널 (대시보드 채널 기준)
+        "associatedcompanyid",  # 연결 회사 (M3 회사 기준 전환율)
     ],
     "companies": [
         "name", "domain", "industry", "phone", "city", "country",

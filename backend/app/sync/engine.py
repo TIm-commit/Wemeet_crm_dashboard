@@ -163,7 +163,7 @@ ALWAYS_FULL_SYNC = {"deals"}
 
 # 새 속성을 추가했을 때 기존 레코드에도 값을 채우기 위해 한 번만 전체 동기화한다.
 # 값은 SyncMetadata object_type 표식 이름 (성공하면 기록되어 다음부터는 증분 동기화)
-PROPERTY_BACKFILL = {"contacts": "contacts_backfill_yuib_chaeneol"}
+PROPERTY_BACKFILL = {"contacts": "contacts_backfill_v2_associatedcompanyid"}
 
 
 async def incremental_sync(object_type: str) -> dict[str, Any]:

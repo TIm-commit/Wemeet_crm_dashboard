@@ -610,7 +610,7 @@
             <div class="sub" id="kpi-weekly-leads-sub"></div>
         </div>
         <div class="kpi-card amber">
-            <div class="label">MQL 전환율 (SQL/MQL)</div>
+            <div class="label">M3. MQL → SQL 전환율 (회사)</div>
             <div class="value" id="kpi-mql-rate">-</div>
             <div class="sub" id="kpi-mql-rate-sub"></div>
         </div>
@@ -645,10 +645,14 @@
         </div>
     </div>
 
-    <!-- 월별 MQL 전환율 -->
+    <!-- KPI M2 | M3 -->
     <div class="charts-grid">
-        <div class="chart-card full">
-            <h3 id="monthly-mql-title">월별 MQL 전환율 <span style="font-size:12px; color:var(--text-muted); font-weight:400">- SQL(딜카드 연결 연락처) / MQL(전체 연락처), 생성월 기준 · 막대 클릭 시 목록</span></h3>
+        <div class="chart-card">
+            <h3 id="monthly-m2-title">M2. 리드 → MQL 전환율 <span style="font-size:12px; color:var(--text-muted); font-weight:400">- MQL이 된 연락처 / 신규 리드, 생성월 기준</span></h3>
+            <div class="chart-container"><canvas id="chart-monthly-m2"></canvas></div>
+        </div>
+        <div class="chart-card">
+            <h3 id="monthly-mql-title">M3. MQL → SQL 전환율 <span style="font-size:12px; color:var(--text-muted); font-weight:400">- SQL 딜이 생긴 회사 / 첫 MQL이 나온 회사, 첫 MQL월 기준 · 막대 클릭 시 목록</span></h3>
             <div id="deal-link-warning" style="display:none; color:var(--red); font-size:12px; margin:-8px 0 8px"></div>
             <div class="chart-container" style="cursor:pointer"><canvas id="chart-monthly-mql"></canvas></div>
         </div>
@@ -659,27 +663,27 @@
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:12px">
             <h3 id="mql-leads-title" style="margin:0"></h3>
             <div style="display:flex; gap:8px; align-items:center">
-                <button class="mql-filter-btn" data-filter="all" onclick="setMqlLeadFilter('all')">전체 MQL</button>
-                <button class="mql-filter-btn" data-filter="sql" onclick="setMqlLeadFilter('sql')">SQL (딜 연결)</button>
+                <button class="mql-filter-btn" data-filter="all" onclick="setMqlLeadFilter('all')">전체 회사</button>
+                <button class="mql-filter-btn" data-filter="sql" onclick="setMqlLeadFilter('sql')">SQL (딜 생김)</button>
                 <button class="mql-filter-btn" data-filter="nonsql" onclick="setMqlLeadFilter('nonsql')">딜 없음</button>
                 <button class="mql-filter-btn" onclick="closeMqlLeads()">닫기 ✕</button>
             </div>
         </div>
         <div id="mql-leads-summary" style="font-size:13px; color:var(--text-muted); margin-bottom:4px"></div>
-        <div style="font-size:12px; color:var(--text-muted); margin-bottom:12px">기준 · MQL: 해당 월에 생성된 모든 연락처 · SQL: 그중 딜카드와 연결된 연락처 (회사에만 연결된 딜은 제외)</div>
+        <div style="font-size:12px; color:var(--text-muted); margin-bottom:12px">기준 · MQL 연락처: lifecycle이 MQL 이상 · 회사: 연락처의 연결 회사(없으면 회사명) · 첫 MQL월: 그 회사의 첫 MQL 연락처 생성월 · SQL: 회사 연락처 중 딜카드와 연결된 연락처가 있음</div>
         <div id="mql-leads-scroll" style="max-height:560px; overflow:auto">
             <table>
                 <thead>
                     <tr>
                         <th class="right">No</th>
-                        <th>생성일</th>
-                        <th>이름</th>
+                        <th>첫 MQL일</th>
                         <th>회사</th>
+                        <th>MQL 연락처</th>
                         <th>담당자</th>
-                        <th title="SQL은 딜카드 단계, 그 외는 연락처 단계">현재 단계</th>
-                        <th class="right">연결 딜</th>
+                        <th class="right">MQL 수</th>
+                        <th class="right">딜 수</th>
                         <th>SQL 전환</th>
-                        <th>유입 채널</th>
+                        <th>딜 단계</th>
                         <th>HubSpot</th>
                     </tr>
                 </thead>
@@ -1749,16 +1753,45 @@ async function loadMonthlyLeads() {
 
     renderMonthlyChannel(json, labels);
 
-    // 월별 MQL 전환율 = SQL 전환 리드 / MQL 리드
+    // M2. 리드 → MQL 전환율 = MQL이 된 연락처 / 신규 리드 (생성월 기준)
+    if (charts.monthlyM2) charts.monthlyM2.destroy();
+    charts.monthlyM2 = new Chart(document.getElementById('chart-monthly-m2'), {
+        data: {
+            labels,
+            datasets: [
+                { type: 'line', label: '전환율(%)', data: data.map(d => d.lead_mql_rate), yAxisID: 'y1',
+                  borderColor: '#f59e0b', backgroundColor: '#f59e0b', tension: 0.3, spanGaps: true, order: 0 },
+                { type: 'bar', label: '신규 리드', data: data.map(d => d.lead_count), backgroundColor: '#3b82f6', borderRadius: 4, order: 1 },
+                { type: 'bar', label: 'MQL 연락처', data: data.map(d => d.mql_contact_count), backgroundColor: '#22c55e', borderRadius: 4, order: 1 },
+            ]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: {
+                tooltip: { callbacks: { label: ctx => ctx.dataset.yAxisID === 'y1'
+                    ? `전환율: ${ctx.parsed.y == null ? '-' : ctx.parsed.y + '%'}`
+                    : `${ctx.dataset.label}: ${ctx.parsed.y}건` } }
+            },
+            scales: {
+                y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#1e293b' }, title: { display: true, text: '건수' } },
+                y1: { position: 'right', beginAtZero: true, suggestedMax: 100, ticks: { callback: v => v + '%' }, grid: { display: false } },
+                x: { grid: { display: false } }
+            }
+        }
+    });
+    document.getElementById('monthly-m2-title').firstChild.textContent =
+        `M2. 리드 → MQL 전환율 (${json.year || currentYear}년 ${json.total_lead_mql_rate == null ? '-' : json.total_lead_mql_rate + '%'}) `;
+
+    // M3. MQL → SQL 전환율 = SQL 딜이 생긴 회사 / 첫 MQL이 나온 회사 (첫 MQL월 기준)
     if (charts.monthlyMql) charts.monthlyMql.destroy();
     charts.monthlyMql = new Chart(document.getElementById('chart-monthly-mql'), {
         data: {
             labels,
             datasets: [
-                { type: 'line', label: '전환율(%)', data: data.map(d => d.sql_rate), yAxisID: 'y1',
+                { type: 'line', label: '전환율(%)', data: data.map(d => d.co_rate), yAxisID: 'y1',
                   borderColor: '#f59e0b', backgroundColor: '#f59e0b', tension: 0.3, spanGaps: true, order: 0 },
-                { type: 'bar', label: 'MQL (연락처)', data: data.map(d => d.mql_count), backgroundColor: '#22c55e', borderRadius: 4, order: 1 },
-                { type: 'bar', label: 'SQL (딜카드 연결)', data: data.map(d => d.sql_count), backgroundColor: '#a855f7', borderRadius: 4, order: 1 },
+                { type: 'bar', label: 'MQL 회사', data: data.map(d => d.co_mql), backgroundColor: '#22c55e', borderRadius: 4, order: 1 },
+                { type: 'bar', label: 'SQL 회사 (딜 생김)', data: data.map(d => d.co_sql), backgroundColor: '#a855f7', borderRadius: 4, order: 1 },
             ]
         },
         options: {
@@ -1769,9 +1802,14 @@ async function loadMonthlyLeads() {
                 if (pts.length) showMqlLeads(json.year || currentYear, data[pts[0].index]);
             },
             plugins: {
-                tooltip: { callbacks: { footer: () => '클릭하면 리드 목록', label: ctx => ctx.dataset.yAxisID === 'y1'
-                    ? `전환율: ${ctx.parsed.y == null ? '-' : ctx.parsed.y + '%'}`
-                    : `${ctx.dataset.label}: ${ctx.parsed.y}건` } }
+                tooltip: { callbacks: {
+                    footer: items => {
+                        const d = data[items[0].dataIndex];
+                        return [`회사당 평균 MQL 연락처: ${d.co_avg_mql == null ? '-' : d.co_avg_mql + '명'}`, '클릭하면 회사 목록'];
+                    },
+                    label: ctx => ctx.dataset.yAxisID === 'y1'
+                        ? `전환율: ${ctx.parsed.y == null ? '-' : ctx.parsed.y + '%'}`
+                        : `${ctx.dataset.label}: ${ctx.parsed.y}곳` } }
             },
             scales: {
                 y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#1e293b' }, title: { display: true, text: '건수' } },
@@ -1794,9 +1832,10 @@ async function loadMonthlyLeads() {
     }
 
     // KPI: 선택 연도 MQL 전환율
-    document.getElementById('kpi-mql-rate').textContent = json.total_sql_rate == null ? '-' : json.total_sql_rate + '%';
+    document.getElementById('kpi-mql-rate').textContent = json.total_co_rate == null ? '-' : json.total_co_rate + '%';
     document.getElementById('kpi-mql-rate-sub').textContent =
-        `${json.year || currentYear}년 · SQL ${fmt(json.total_sql || 0)} / MQL ${fmt(json.total_mql || 0)}`;
+        `${json.year || currentYear}년 · SQL 회사 ${fmt(json.total_co_sql || 0)} / MQL 회사 ${fmt(json.total_co_mql || 0)}`
+        + (json.unknown_company_mql ? ` · 회사 미확인 MQL ${fmt(json.unknown_company_mql)}명 제외` : '');
 }
 
 // ── 월별 MQL 전환율 근거: 클릭한 월의 MQL / SQL 리드 목록 ──
@@ -1816,12 +1855,14 @@ async function showMqlLeads(year, monthRow) {
 
     const sql = rows.filter(d => d.is_sql).length;
     const rate = rows.length ? (sql / rows.length * 100).toFixed(1) + '%' : '-';
-    document.getElementById('mql-leads-title').textContent = `${year}년 ${month}월 생성 연락처(MQL) 목록`;
+    const mqlSum = rows.reduce((s, d) => s + (d.mql_count || 0), 0);
+    document.getElementById('mql-leads-title').textContent = `${year}년 ${month}월 첫 MQL 회사 목록`;
     document.getElementById('mql-leads-summary').innerHTML =
-        `MQL <b>${fmt(rows.length)}</b>건 · SQL 전환 <b style="color:#a855f7">${fmt(sql)}</b>건 · ` +
-        `미전환 <b>${fmt(rows.length - sql)}</b>건 · 전환율 <b style="color:#f59e0b">${rate}</b>` +
-        (monthRow.mql_count !== rows.length
-            ? ` <span style="color:var(--amber)">(차트 ${monthRow.mql_count}건과 차이: 동기화 시점 확인 필요)</span>` : '');
+        `MQL 회사 <b>${fmt(rows.length)}</b>곳 · SQL 전환 <b style="color:#a855f7">${fmt(sql)}</b>곳 · ` +
+        `미전환 <b>${fmt(rows.length - sql)}</b>곳 · 전환율 <b style="color:#f59e0b">${rate}</b> · ` +
+        `회사당 평균 MQL 연락처 <b>${rows.length ? (mqlSum / rows.length).toFixed(1) : '-'}</b>명` +
+        (monthRow.co_mql !== rows.length
+            ? ` <span style="color:var(--amber)">(차트 ${monthRow.co_mql}곳과 차이: 동기화 시점 확인 필요)</span>` : '');
 
     const section = document.getElementById('mql-leads-section');
     section.style.display = '';
@@ -1843,22 +1884,22 @@ function renderMqlLeads() {
     const tbody = document.getElementById('mql-leads-body');
     document.getElementById('mql-leads-scroll').scrollTop = 0;
     if (!list.length) {
-        tbody.innerHTML = '<tr><td colspan="10" style="text-align:center; color:var(--text-muted)">해당 리드가 없습니다</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="10" style="text-align:center; color:var(--text-muted)">해당 회사가 없습니다</td></tr>';
         return;
     }
     tbody.innerHTML = list.map((d, i) => `
         <tr>
             <td class="right">${i + 1}</td>
-            <td>${escHtml(d.createdate)}</td>
+            <td>${escHtml(d.first_mql_date)}</td>
             <td style="font-weight:600">${escHtml(d.name)}</td>
-            <td>${escHtml(d.company || '-')}</td>
+            <td style="white-space:normal; min-width:140px">${escHtml((d.mql_names || []).join(', '))}${d.mql_count > (d.mql_names || []).length ? ` 외 ${d.mql_count - d.mql_names.length}명` : ''}</td>
             <td>${escHtml(d.owner_name || '미배정')}</td>
-            <td>${mqlStageCell(d)}</td>
+            <td class="right">${d.mql_count ?? 0}</td>
             <td class="right">${d.deal_count ?? 0}</td>
             <td>${d.is_sql ? '<span style="color:#a855f7; font-weight:600">✓ 전환</span>' : '<span style="color:var(--text-muted)">미전환</span>'}</td>
-            <td>${escHtml(d.source || '-')}</td>
-            <td><a class="mql-leads-link" target="_blank" rel="noopener"
-                   href="https://app.hubspot.com/contacts/${portalId}/record/0-1/${encodeURIComponent(d.id)}">열기 ↗</a></td>
+            <td>${d.is_sql ? mqlStageCell(d) : '-'}</td>
+            <td>${d.company_id ? `<a class="mql-leads-link" target="_blank" rel="noopener"
+                   href="https://app.hubspot.com/contacts/${portalId}/record/0-2/${encodeURIComponent(d.company_id)}">열기 ↗</a>` : '<span style="color:var(--text-muted)" title="연결 회사가 없어 회사명으로 묶음">-</span>'}</td>
         </tr>`).join('');
 }
 
