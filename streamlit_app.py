@@ -5,7 +5,11 @@ import json
 import os
 import sys
 import asyncio
+import logging
 from datetime import datetime
+
+# backend 동기화 로그(예: [deal_companies])를 Streamlit Cloud 로그 화면에 출력
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 _this_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in dir() else os.getcwd()
 if os.path.exists("/mount/src/wemeet_crm_dashboard"):
@@ -136,11 +140,11 @@ def run_sync():
                 loop.run_until_complete(incremental_sync(obj))
             except Exception as e:
                 st.warning(f"{obj}: {str(e)[:150]}")
-        progress.progress(0.85, text="딜카드-연락처 연결 동기화 중...")
+        progress.progress(0.85, text="딜카드-연락처·회사 연결 동기화 중...")
         try:
             loop.run_until_complete(sync_deal_contact_associations())
         except Exception as e:
-            st.warning(f"딜-연락처 연결: {str(e)[:150]}")
+            st.warning(f"딜-연락처·회사 연결: {str(e)[:150]}")
         progress.progress(0.88, text="딜 단계 이동 이력 동기화 중...")
         try:
             loop.run_until_complete(sync_deal_stage_history())
@@ -159,9 +163,9 @@ raw_count = db.query(RawDeal).count()
 from app.models.sync_metadata import SyncMetadata
 # 연결 정보·단계 이력처럼 나중에 추가된 동기화 항목이 한 번도 실행되지 않았으면 자동 동기화
 _link_synced = db.query(SyncMetadata).filter(
-    SyncMetadata.object_type.in_(["deal_contacts", "deal_stage_history"]),
+    SyncMetadata.object_type.in_(["deal_contacts", "deal_companies", "deal_stage_history"]),
     SyncMetadata.last_successful_sync_at.isnot(None),
-).count() >= 2
+).count() >= 3
 db.close()
 
 token = os.environ.get("HUBSPOT_ACCESS_TOKEN", "")
@@ -190,7 +194,7 @@ if sync_clicked or raw_count == 0 or _auto_link:
     if raw_count == 0:
         st.info("📡 첫 접속입니다. HubSpot에서 데이터를 가져옵니다...")
     elif _auto_link and not sync_clicked:
-        st.info("📡 새로 추가된 HubSpot 정보(딜 연결·단계 이력)를 처음 가져옵니다...")
+        st.info("📡 새로 추가된 HubSpot 정보(딜-회사 연결·MQL 진입일)를 처음 가져옵니다...")
     run_sync()
     st.rerun()
 

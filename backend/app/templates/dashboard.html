@@ -1840,12 +1840,17 @@ async function loadMonthlyLeads() {
 
     // 딜-연락처 연결 데이터 상태: 비어 있으면 0%가 '데이터 없음' 때문임을 알림
     const warn = document.getElementById('deal-link-warning');
-    if (!json.deal_link_count) {
+    if (!json.deal_link_count || !json.deal_company_count) {
         warn.style.display = '';
-        warn.textContent = '⚠ 딜카드-연락처 연결 정보가 없습니다. 상단 🔄 동기화를 실행하세요.'
+        warn.style.color = 'var(--red)';
+        warn.textContent = `⚠ ${!json.deal_link_count ? '딜카드-연락처' : '딜카드-회사'} 연결 정보가 없습니다. 상단 🔄 동기화를 실행하세요.`
             + (json.deal_link_error ? ` (오류: ${json.deal_link_error.slice(0, 120)})` : '');
     } else {
-        warn.style.display = 'none';
+        // 정상: 연결 건수와 마지막 동기화 시각을 작게 표시 (M3 근거 확인용)
+        const t = json.deal_company_synced_at ? new Date(json.deal_company_synced_at).toLocaleString('ko-KR') : '-';
+        warn.style.display = '';
+        warn.style.color = 'var(--text-muted)';
+        warn.textContent = `딜-회사 연결 ${fmt(json.deal_company_count)}건 · 딜-연락처 연결 ${fmt(json.deal_link_count)}건 · 마지막 동기화 ${t}`;
     }
 
     // KPI: 선택 연도 MQL 전환율

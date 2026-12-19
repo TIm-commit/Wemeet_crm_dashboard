@@ -326,8 +326,14 @@ async def sync_deal_contact_associations() -> dict[str, Any]:
         meta.last_successful_sync_at = started
         meta.last_sync_count = len(set(pairs))
         meta.last_error = None
+        co_meta = _get_or_create_metadata(db, "deal_companies")
+        co_meta.status = "idle"
+        co_meta.last_successful_sync_at = started
+        co_meta.last_sync_count = len(company_rows)
+        co_meta.last_error = None
         db.commit()
         logger.info("[deal_contacts] 딜 %d건, 연결 %d건 저장", len(deal_ids), len(set(pairs)))
+        logger.info("[deal_companies] 딜-회사 연결 %d건 저장", len(company_rows))
         return {"object_type": "deal_contacts", "deals": len(deal_ids), "links": len(set(pairs))}
     except Exception as e:
         db.rollback()

@@ -261,7 +261,10 @@ def _kpi_dataset(db: Session, year: int) -> dict:
 def _deal_link_status(db: Session) -> dict:
     """딜-연락처 연결 데이터 상태 (0건이면 화면에 경고)."""
     meta = db.query(SyncMetadata).filter(SyncMetadata.object_type == "deal_contacts").first()
+    co_meta = db.query(SyncMetadata).filter(SyncMetadata.object_type == "deal_companies").first()
     return {
+        "deal_company_count": db.query(RawDealCompany).count(),
+        "deal_company_synced_at": co_meta.last_successful_sync_at.isoformat() if co_meta and co_meta.last_successful_sync_at else None,
         "deal_link_count": db.query(RawDealContact).count(),
         "deal_link_synced_at": meta.last_successful_sync_at.isoformat() if meta and meta.last_successful_sync_at else None,
         "deal_link_error": meta.last_error if meta else None,
