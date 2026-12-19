@@ -1,0 +1,295 @@
+"""매출현황 탭 데이터: Drive의 '위밋 전사 매출현황' 엑셀에서 '대시보드'·'전사통합' 시트를 읽는다.
+
+- 엑셀 파일은 저장소에 넣지 않는다(공개 저장소).
+- 읽는 순서
+    1) SALES_XLSX_PATH (로컬 테스트용 파일 경로)
+    2) Drive 서비스 계정: SALES_XLSX_FILE_ID + [gdrive_service_account] (또는 GDRIVE_SERVICE_ACCOUNT_JSON)
+    3) 매출현황 탭에서 업로드한 파일: data/sales_upload.xlsx (+ 업로드 정보 data/sales_upload.json)
+       Streamlit Cloud가 재시작되면 data/ 가 비워지므로 다시 올려야 한다.
+- 셀 좌표 대신 '월', '제품', '고객사', '구분' 같은 머리글 글자로 위치를 찾아, 행이 조금 밀려도 읽히게 한다.
+"""
+from __future__ import annotations
+
+import io
+import json
+import os
+import re
+import warnings
+from datetime import datetime, timezone
+
+DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.readonly"
+UPLOAD_PATH = os.path.join("data", "sales_upload.xlsx")
+UPLOAD_META = os.path.join("data", "sales_upload.json")
+REQUIRED_SHEETS = ("대시보드", "전사통합")
+
+
+def save_upload(data: bytes, filename: str, uploaded_by: str) -> None:
+    """업로드한 엑셀을 검사한 뒤 저장한다. 필요한 시트가 없으면 ValueError."""
+    try:
+        wb = _open_workbook(data)
+    except Exception:
+        raise ValueError("엑셀(.xlsx) 파일을 열 수 없습니다. 파일이 손상됐거나 다른 형식입니다.")
+    missing = [n for n in REQUIRED_SHEETS if n not in wb.sheetnames]
+    if missing:
+        raise ValueError(f"엑셀에 {', '.join(missing)} 시트가 없습니다.")
+    os.makedirs(os.path.dirname(UPLOAD_PATH), exist_ok=True)
+    with open(UPLOAD_PATH, "wb") as f:
+        f.write(data)
+    with open(UPLOAD_META, "w", encoding="utf-8") as f:
+        json.dump({"name": filename, "uploaded_by": uploaded_by,
+                   "uploaded_at": datetime.now(timezone.utc).isoformat()}, f, ensure_ascii=False)
+
+
+def upload_stamp() -> float | None:
+    """업로드 파일의 수정 시각 (캐시 키). 없으면 None."""
+    return os.path.getmtime(UPLOAD_PATH) if os.path.exists(UPLOAD_PATH) else None
+
+
+def _drive_configured(secrets) -> bool:
+    fid = None
+    if secrets is not None:
+        try:
+            fid = secrets.get("SALES_XLSX_FILE_ID")
+        except Exception:
+            fid = None
+    return bool((fid or os.environ.get("SALES_XLSX_FILE_ID")) and _service_account_info(secrets))
+
+
+# ───────────────────────── Drive ─────────────────────────
+
+def _service_account_info(secrets=None) -> dict | None:
+    if secrets is not None:
+        try:
+            if "gdrive_service_account" in secrets:
+                return dict(secrets["gdrive_service_account"])
+            if "GDRIVE_SERVICE_ACCOUNT_JSON" in secrets:
+                return json.loads(str(secrets["GDRIVE_SERVICE_ACCOUNT_JSON"]))
+        except Exception:
+            pass
+    raw = os.environ.get("GDRIVE_SERVICE_ACCOUNT_JSON")
+    return json.loads(raw) if raw else None
+
+
+def fetch_xlsx(secrets=None) -> tuple[bytes, dict]:
+    """엑셀 바이트와 파일 정보(name, modified_time)를 돌려준다."""
+    local = os.environ.get("SALES_XLSX_PATH")
+    if local:
+        with open(local, "rb") as f:
+            data = f.read()
+        mtime = datetime.fromtimestamp(os.path.getmtime(local), timezone.utc).isoformat()
+        return data, {"name": os.path.basename(local), "modified_time": mtime}
+
+    if not _drive_configured(secrets):
+        if not os.path.exists(UPLOAD_PATH):
+            raise RuntimeError("아직 올린 매출현황 엑셀이 없습니다. 화면 위 '📤 매출현황 엑셀 업로드'에서 파일을 올려 주세요.")
+        with open(UPLOAD_PATH, "rb") as f:
+            data = f.read()
+        meta = {}
+        if os.path.exists(UPLOAD_META):
+            with open(UPLOAD_META, encoding="utf-8") as f:
+                meta = json.load(f)
+        return data, {"name": meta.get("name"), "uploaded_by": meta.get("uploaded_by"),
+                      "uploaded_at": meta.get("uploaded_at"), "via": "upload"}
+
+    file_id = None
+    if secrets is not None:
+        try:
+            file_id = secrets.get("SALES_XLSX_FILE_ID")
+        except Exception:
+            file_id = None
+    file_id = file_id or os.environ.get("SALES_XLSX_FILE_ID")
+    info = _service_account_info(secrets)
+    if not file_id or not info:
+        raise RuntimeError("매출현황 연결 설정이 없습니다 (SALES_XLSX_FILE_ID, gdrive_service_account).")
+
+    from google.oauth2 import service_account
+    from google.auth.transport.requests import AuthorizedSession
+
+    creds = service_account.Credentials.from_service_account_info(info, scopes=[DRIVE_SCOPE])
+    s = AuthorizedSession(creds)
+    base = f"https://www.googleapis.com/drive/v3/files/{file_id}"
+    meta = s.get(base, params={"fields": "name,modifiedTime", "supportsAllDrives": "true"}, timeout=30)
+    if meta.status_code == 404:
+        raise RuntimeError(f"파일을 찾을 수 없습니다. 엑셀 파일을 서비스 계정({info.get('client_email')})에 공유했는지 확인하세요.")
+    meta.raise_for_status()
+    r = s.get(base, params={"alt": "media", "supportsAllDrives": "true"}, timeout=120)
+    r.raise_for_status()
+    m = meta.json()
+    return r.content, {"name": m.get("name"), "modified_time": m.get("modifiedTime")}
+
+
+# ───────────────────────── 공통 ─────────────────────────
+
+def _num(v):
+    if v is None or v == "":
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    try:
+        return float(str(v).replace(",", "").strip())
+    except ValueError:
+        return None
+
+
+def _txt(v) -> str:
+    return "" if v is None else str(v).strip()
+
+
+def _merged_filler(ws):
+    """병합 셀은 왼쪽 위 칸에만 값이 있으므로, 좌표 → 병합 시작 칸 값 사전을 만든다."""
+    fill = {}
+    for rng in ws.merged_cells.ranges:
+        v = ws.cell(rng.min_row, rng.min_col).value
+        for r in range(rng.min_row, rng.max_row + 1):
+            for c in range(rng.min_col, rng.max_col + 1):
+                fill[(r, c)] = v
+    return lambda r, c: fill.get((r, c), ws.cell(r, c).value)
+
+
+def _find(ws, text, col=None, start=1, end=None):
+    end = end or ws.max_row
+    cols = [col] if col else range(1, ws.max_column + 1)
+    for r in range(start, end + 1):
+        for c in cols:
+            if _txt(ws.cell(r, c).value) == text:
+                return r, c
+    return None
+
+
+# ───────────────────────── '대시보드' 시트 ─────────────────────────
+
+def parse_dashboard(ws) -> dict:
+    out = {"title": _txt(ws["A1"].value), "monthly": None, "top3": [], "new_customers": []}
+
+    # 1. 월별 제품 매출표: A열 '월' 머리글 → 오른쪽으로 '합계'까지
+    hit = _find(ws, "월", col=1, end=40)
+    if hit:
+        hr = hit[0]
+        cols = []
+        c = 2
+        while c <= ws.max_column and _txt(ws.cell(hr, c).value):
+            cols.append((c, _txt(ws.cell(hr, c).value)))
+            c += 1
+        products = [name for _, name in cols if name != "합계"]
+        total_col = next((ci for ci, name in cols if name == "합계"), None)
+        rows = []
+        r = hr + 1
+        while r <= ws.max_row and _txt(ws.cell(r, 1).value).endswith("월"):
+            vals = {name: _num(ws.cell(r, ci).value) or 0 for ci, name in cols if name != "합계"}
+            total = _num(ws.cell(r, total_col).value) if total_col else None
+            rows.append({"month": _txt(ws.cell(r, 1).value), "values": vals,
+                         "total": total if total is not None else sum(vals.values())})
+            r += 1
+        # 표 제목('1. 2026 월별 매출현황 ...')에서 연도를 읽는다
+        year = None
+        for rr in range(hr - 1, 0, -1):
+            m = re.search(r"(20\d\d)", _txt(ws.cell(rr, 1).value))
+            if m:
+                year = int(m.group(1))
+                break
+        out["monthly"] = {"year": year, "products": products, "rows": rows}
+
+    # 3. 제품별 상위 3 고객사: '제품' | '순위' | '고객사' | '매출액' 머리글
+    hit = _find(ws, "순위", col=2)
+    if hit:
+        hr = hit[0]
+        cell = _merged_filler(ws)
+        r, product = hr + 1, ""
+        while r <= ws.max_row:
+            a, rank = _txt(cell(r, 1)), _num(ws.cell(r, 2).value)
+            if rank is None and not a:
+                break
+            product = a or product
+            cust = _txt(ws.cell(r, 3).value)
+            if cust:
+                out["top3"].append({"product": product, "rank": int(rank or 0), "customer": cust,
+                                    "amount": _num(ws.cell(r, 4).value) or 0})
+            r += 1
+
+    # 4. 당월 신규 고객사: A열 '고객사' 머리글 아래, A열이 빌 때까지
+    hit = _find(ws, "고객사", col=1, start=(hit[0] + 1) if hit else 1)
+    if hit:
+        r = hit[0] + 1
+        while r <= ws.max_row and _txt(ws.cell(r, 1).value):
+            out["new_customers"].append({"customer": _txt(ws.cell(r, 1).value),
+                                         "this_month": _num(ws.cell(r, 2).value) or 0,
+                                         "prev_month": _num(ws.cell(r, 3).value) or 0})
+            r += 1
+    return out
+
+
+# ───────────────────────── '전사통합' 시트 ─────────────────────────
+
+def parse_company(ws) -> dict:
+    hit = _find(ws, "구분", end=15)
+    if not hit:
+        return {"years": [], "rows": [], "by_part": []}
+    hr, kind_col = hit
+    metric_col = kind_col + 1
+    cell = _merged_filler(ws)
+
+    # 연도 블록: 머리글 행의 '1월'~'12월' + '합계'. 연도 글자는 바로 위 행의 합계 칸에 있다.
+    years, block = [], []
+    for c in range(metric_col + 1, ws.max_column + 1):
+        h = _txt(ws.cell(hr, c).value)
+        if h.endswith("월"):
+            block.append(c)
+        elif h == "합계" and block:
+            label = _txt(ws.cell(hr - 1, c).value).replace("년", "")
+            try:
+                year = int(label)
+            except ValueError:
+                year = (years[-1]["year"] + 1) if years else 0
+            years.append({"year": year, "month_cols": block, "total_col": c})
+            block = []
+
+    def series(r):
+        return {str(y["year"]): {"months": [_num(ws.cell(r, c).value) for c in y["month_cols"]],
+                                 "total": _num(ws.cell(r, y["total_col"]).value)} for y in years}
+
+    # 파트·제품별 목표/실적 행: '구분' 열 값이 '목표'/'실적'인 행. '월별' 요약이 나오면 끝.
+    rows, r = [], hr + 1
+    while r <= ws.max_row:
+        kind = _txt(cell(r, kind_col))
+        if kind in ("월별", "분기별", "반기별"):
+            break
+        metric = _txt(ws.cell(r, metric_col).value)
+        if kind in ("목표", "실적") and metric in ("매출액", "거래처수"):
+            part = _txt(cell(r, kind_col - 3)).replace("\n", " ").replace("  ", " ")
+            group = _txt(cell(r, kind_col - 2))
+            product = _txt(cell(r, kind_col - 1)) or group
+            rows.append({"part": part, "group": group, "product": product,
+                         "kind": kind, "metric": metric, "years": series(r)})
+        r += 1
+
+    # 월별 요약(파트별 실적 매출): '월별' 블록의 지표 열 이름(SaaS, LOS, DX, 해외, 제주오늘, 합계)
+    by_part = []
+    hit2 = _find(ws, "월별", col=kind_col, start=r - 1)
+    if hit2:
+        rr = hit2[0]
+        while rr <= ws.max_row and _txt(cell(rr, kind_col)) in ("월별", ""):
+            name = _txt(ws.cell(rr, metric_col).value)
+            if not name:
+                break
+            by_part.append({"part": name, "years": series(rr)})
+            rr += 1
+
+    return {"years": [y["year"] for y in years], "rows": rows, "by_part": by_part}
+
+
+# ───────────────────────── 진입점 ─────────────────────────
+
+def _open_workbook(data: bytes):
+    import openpyxl
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # 피벗 캐시 경고 등
+        return openpyxl.load_workbook(io.BytesIO(data), data_only=True, read_only=False)
+
+
+def load_sales_sheet(secrets=None) -> dict:
+    data, meta = fetch_xlsx(secrets)
+    wb = _open_workbook(data)
+    out = {"source": {**meta, "fetched_at": datetime.now(timezone.utc).isoformat()}}
+    out["dashboard"] = parse_dashboard(wb["대시보드"]) if "대시보드" in wb.sheetnames else None
+    out["company"] = parse_company(wb["전사통합"]) if "전사통합" in wb.sheetnames else None
+    return out

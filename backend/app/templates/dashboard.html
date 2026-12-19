@@ -1718,9 +1718,15 @@ async function loadRevenueTab() {
     errEl.style.display = 'none';
     bodyEl.style.display = '';
     const src = j.source || {};
-    const mt = src.modified_time ? new Date(src.modified_time).toLocaleString('ko-KR') : '-';
-    document.getElementById('rev-source').textContent =
-        `출처: ${src.name || '매출현황 엑셀'} · 엑셀 마지막 수정 ${mt} · 10분마다 다시 읽음 (🔄 동기화를 누르면 바로 다시 읽음)`;
+    if (src.via === 'upload') {
+        const ut = src.uploaded_at ? new Date(src.uploaded_at).toLocaleString('ko-KR') : '-';
+        document.getElementById('rev-source').textContent =
+            `출처: ${src.name || '매출현황 엑셀'} · ${src.uploaded_by || ''} ${ut} 업로드 · 새 파일은 화면 위 '📤 매출현황 엑셀 업로드'에서 올립니다`;
+    } else {
+        const mt = src.modified_time ? new Date(src.modified_time).toLocaleString('ko-KR') : '-';
+        document.getElementById('rev-source').textContent =
+            `출처: ${src.name || '매출현황 엑셀'} · 엑셀 마지막 수정 ${mt} · 10분마다 다시 읽음 (🔄 동기화를 누르면 바로 다시 읽음)`;
+    }
     renderRevDashboard(j.dashboard, j.company);
     const years = (j.company && j.company.years) || [];
     if (revState.year == null) {

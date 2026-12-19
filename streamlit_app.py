@@ -294,6 +294,51 @@ except Exception as e:
 finally:
     db.close()
 
+# ── 매출현황 탭: 매출현황 엑셀 ('대시보드'·'전사통합' 시트) ──
+# 서비스 계정 설정이 없으면 매출현황 탭 위 업로드 칸에서 올린 파일을 쓴다 (app/services/sales_sheet.py).
+# 10분 캐시 + 업로드 시각을 캐시 키로 써서 새로 올리면 바로 반영. 실패해도 다른 탭은 그대로 뜬다.
+@st.cache_data(ttl=600, show_spinner="매출현황 엑셀을 읽는 중...")
+def _load_sales_sheet(_secrets, _stamp):
+    from app.services.sales_sheet import load_sales_sheet
+    return load_sales_sheet(_secrets)
+
+from app.services.sales_sheet import save_upload, upload_stamp, UPLOAD_META
+
+with st.expander("📤 매출현황 엑셀 업로드 (매출현황 탭에 표시)", expanded=upload_stamp() is None):
+    if os.path.exists(UPLOAD_META):
+        try:
+            with open(UPLOAD_META, encoding="utf-8") as _f:
+                _um = json.load(_f)
+            _ut = datetime.fromisoformat(_um["uploaded_at"]).astimezone().strftime("%Y-%m-%d %H:%M")
+            st.caption(f"현재 파일: {_um.get('name')} · {_um.get('uploaded_by')} · {_ut} 업로드")
+        except Exception:
+            pass
+    st.caption("'대시보드'·'전사통합' 시트가 있는 매출현황 엑셀(.xlsx)을 올리면 모든 사용자에게 반영됩니다. "
+               "앱이 재시작되면 파일이 지워지니 그때는 다시 올려 주세요.")
+    _up = st.file_uploader("매출현황 엑셀", type=["xlsx"], label_visibility="collapsed", key="sales_xlsx")
+    if _up is not None:
+        _uid = getattr(_up, "file_id", None) or f"{_up.name}:{_up.size}"
+        if st.session_state.get("_sales_saved") != _uid:
+            try:
+                save_upload(_up.getvalue(), _up.name, st.session_state.user["name"])
+                st.session_state["_sales_saved"] = _uid
+                _load_sales_sheet.clear()
+                st.success(f"{_up.name} 반영 완료. 매출현황 탭에서 확인하세요.")
+            except Exception as e:
+                st.error(f"업로드 실패: {e}")
+
+if sync_clicked:
+    _load_sales_sheet.clear()
+try:
+    try:
+        _secrets = st.secrets
+        _ = len(_secrets)  # secrets.toml이 없으면 여기서 예외
+    except Exception:
+        _secrets = None
+    api_data["/api/dashboard/sales-sheet"] = _load_sales_sheet(_secrets, upload_stamp())
+except Exception as e:
+    api_data["/api/dashboard/sales-sheet"] = {"error": str(e)}
+
 # ═══════════════════════════════════════════════════════════════
 # dashboard.html 로드 + fetch() 오버라이드
 # ═══════════════════════════════════════════════════════════════
