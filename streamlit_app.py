@@ -20,14 +20,27 @@ os.chdir(_this_dir)
 # 배포로 backend 코드가 바뀌어도 옛 코드가 계속 실행되는 것을 막기 위해, 소스 수정 시각이 바뀌면 app.* 모듈을 비운다.
 import glob as _glob
 
-def _backend_signature() -> float:
-    files = _glob.glob(os.path.join(_backend_path, "app", "**", "*.py"), recursive=True)
-    return max((os.path.getmtime(f) for f in files), default=0.0)
+import hashlib as _hashlib
+import importlib as _importlib
+
+def _backend_signature() -> str:
+    # 수정 시각은 배포 환경에 따라 바뀌지 않을 수 있어 파일 내용으로 변경 여부를 확인한다.
+    h = _hashlib.md5()
+    for f in sorted(_glob.glob(os.path.join(_backend_path, "app", "**", "*.py"), recursive=True)):
+        h.update(f.encode("utf-8"))
+        with open(f, "rb") as _fh:
+            h.update(_fh.read())
+    return h.hexdigest()
+
+
+def _purge_backend_modules() -> None:
+    for _name in [m for m in list(sys.modules) if m == "app" or m.startswith("app.")]:
+        del sys.modules[_name]
+    _importlib.invalidate_caches()
 
 _sig = _backend_signature()
 if "app" in sys.modules and getattr(sys.modules["app"], "_code_sig", None) != _sig:
-    for _name in [m for m in list(sys.modules) if m == "app" or m.startswith("app.")]:
-        del sys.modules[_name]
+    _purge_backend_modules()
 import app as _app_pkg  # noqa: E402
 _app_pkg._code_sig = _sig
 
@@ -179,16 +192,25 @@ if sync_clicked or raw_count == 0 or _auto_link:
 # 모든 API 데이터를 서버에서 미리 조회
 # ═══════════════════════════════════════════════════════════════
 
-from app.api.dashboard import (
-    get_executive_summary, get_monthly_revenue, get_owner_performance,
-    get_pipeline_funnel, get_product_revenue, get_filter_options,
-    get_deal_alerts, get_owner_expected_revenue, get_weekly_new_deals,
-    get_deal_board,
-)
-from app.api.marketing import (
-    marketing_summary, daily_leads, monthly_leads, mql_leads, channel_leads,
-    weekly_activity, owner_activity_breakdown, uncontacted_leads,
-)
+try:
+    from app.api.dashboard import (
+        get_executive_summary, get_monthly_revenue, get_owner_performance,
+        get_pipeline_funnel, get_product_revenue, get_filter_options,
+        get_deal_alerts, get_owner_expected_revenue, get_weekly_new_deals,
+        get_deal_board,
+    )
+    from app.api.marketing import (
+        marketing_summary, daily_leads, monthly_leads, mql_leads, channel_leads,
+        weekly_activity, owner_activity_breakdown, uncontacted_leads,
+    )
+    st.session_state.pop("_import_retry", None)
+except ImportError:
+    # 옛 backend 모듈이 메모리에 남아 있으면 비우고 한 번만 다시 실행한다.
+    if not st.session_state.get("_import_retry"):
+        st.session_state["_import_retry"] = True
+        _purge_backend_modules()
+        st.rerun()
+    raise
 
 db = SessionLocal()
 
