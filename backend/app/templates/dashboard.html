@@ -258,6 +258,24 @@
         .mqlraw-table .tag.sql { background: #166534; color: #bbf7d0; }
         .mqlraw-table .tag.no { background: #3f3f46; color: #a1a1aa; }
         .mqlraw-table a { color: #93c5fd; text-decoration: none; }
+        /* ── 매출현황 탭 ── */
+        .rev-source { font-size: 12px; color: var(--text-muted); margin-bottom: 16px; }
+        .rev-error { background: #3f1d1d; border: 1px solid #7f1d1d; color: #fecaca; border-radius: 12px; padding: 16px 20px; margin-bottom: 24px; font-size: 14px; line-height: 1.6; }
+        .rev-section { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0 16px; }
+        .rev-section h2 { font-size: 17px; font-weight: 700; margin-right: 8px; }
+        .rev-section .from { font-size: 12px; color: var(--text-muted); margin-right: auto; }
+        .rev-wrap { overflow-x: auto; }
+        .rev-table th, .rev-table td { white-space: nowrap; font-size: 12.5px; padding: 7px 9px; }
+        .rev-table th { text-align: right; }
+        .rev-table th:first-child, .rev-table th.l, .rev-table td.l { text-align: left; }
+        .rev-table td { text-align: right; font-variant-numeric: tabular-nums; }
+        .rev-table td.l { font-weight: 600; }
+        .rev-table td.muted, .rev-table .kind { color: var(--text-muted); }
+        .rev-table tr.grp td { border-top: 2px solid var(--border); }
+        .rev-table tr.total td { font-weight: 700; background: rgba(59,130,246,.08); }
+        .rev-table td.sum, .rev-table th.sum { border-left: 1px solid var(--border); font-weight: 700; }
+        .rate-good { color: #86efac; } .rate-mid { color: #fcd34d; } .rate-low { color: #fca5a5; }
+        .unit-note { font-size: 12px; color: var(--text-muted); font-weight: 400; margin-left: 8px; }
         .chart-note { font-size: 12px; color: var(--text-muted); margin: -10px 0 12px; line-height: 1.5; }
         .chart-note b { color: #fde047; font-weight: 600; margin-right: 4px; }
         .board-empty { color: var(--text-muted); font-size: 13px; text-align: center; padding: 16px 0; }
@@ -424,6 +442,7 @@
 <div class="tabs">
     <button class="tab-btn active" data-tab="sales" onclick="switchTab('sales')">Sales</button>
     <button class="tab-btn" data-tab="marketing" onclick="switchTab('marketing')">Marketing</button>
+    <button class="tab-btn" data-tab="revenue" onclick="switchTab('revenue')">매출현황</button>
     <!-- Activity 탭은 현재 쓰지 않아 숨김. 다시 쓰려면 style="display:none" 제거 + streamlit_app.py 사전 조회 복구 -->
     <button class="tab-btn" data-tab="activity" onclick="switchTab('activity')" style="display:none">Activity</button>
     <button class="tab-btn" data-tab="board" onclick="switchTab('board')">카드현황</button>
@@ -803,6 +822,72 @@
     </div>
 </div>
 
+<!-- ═══════════════ 매출현황 TAB (Drive 엑셀 '대시보드'·'전사통합' 시트) ═══════════════ -->
+<div class="tab-content" id="tab-revenue">
+    <div class="rev-source" id="rev-source"></div>
+    <div class="rev-error" id="rev-error" style="display:none"></div>
+    <div id="rev-body">
+        <div class="rev-section">
+            <h2 id="rev-dash-title">매출 현황</h2>
+            <span class="from">'대시보드' 시트</span>
+        </div>
+        <div class="kpi-grid">
+            <div class="kpi-card blue"><div class="label" id="rev-kpi-ytd-label">연간 누적 매출</div><div class="value" id="rev-kpi-ytd">-</div><div class="sub" id="rev-kpi-ytd-sub"></div></div>
+            <div class="kpi-card green"><div class="label">연간 목표 달성률</div><div class="value" id="rev-kpi-rate">-</div><div class="sub" id="rev-kpi-rate-sub"></div></div>
+            <div class="kpi-card amber"><div class="label" id="rev-kpi-month-label">최근 월 매출</div><div class="value" id="rev-kpi-month">-</div><div class="sub" id="rev-kpi-month-sub"></div></div>
+            <div class="kpi-card purple"><div class="label">당월 신규 고객사</div><div class="value" id="rev-kpi-new">-</div><div class="sub" id="rev-kpi-new-sub"></div></div>
+        </div>
+        <div class="charts-grid">
+            <div class="chart-card full">
+                <h3>제품별 월 매출</h3>
+                <div class="chart-container" style="height:340px"><canvas id="chart-rev-product"></canvas></div>
+            </div>
+        </div>
+        <div class="table-card">
+            <h3>제품별 월 매출표<span class="unit-note">단위: 백만원 (숫자에 마우스를 올리면 원 단위)</span></h3>
+            <div class="rev-wrap"><table class="rev-table" id="rev-product-table"></table></div>
+        </div>
+        <div class="charts-grid">
+            <div class="chart-card">
+                <h3>제품별 매출 상위 3 고객사</h3>
+                <table class="rev-table" id="rev-top3-table"></table>
+            </div>
+            <div class="chart-card">
+                <h3>당월 신규 고객사</h3>
+                <table class="rev-table" id="rev-new-table"></table>
+            </div>
+        </div>
+
+        <div class="rev-section" style="margin-top:16px">
+            <h2>전사 목표·실적</h2>
+            <span class="from">'전사통합' 시트</span>
+            <span id="rev-year-btns"></span>
+            <span style="width:12px"></span>
+            <button class="mql-filter-btn active" data-metric="매출액" onclick="setRevMetric('매출액')">매출액</button>
+            <button class="mql-filter-btn" data-metric="거래처수" onclick="setRevMetric('거래처수')">거래처수</button>
+        </div>
+        <div class="kpi-grid three">
+            <div class="kpi-card"><div class="label" id="rev-c-target-label">연간 목표</div><div class="value" id="rev-c-target">-</div><div class="sub" id="rev-c-target-sub"></div></div>
+            <div class="kpi-card blue"><div class="label" id="rev-c-actual-label">연간 실적</div><div class="value" id="rev-c-actual">-</div><div class="sub" id="rev-c-actual-sub"></div></div>
+            <div class="kpi-card green"><div class="label">달성률</div><div class="value" id="rev-c-rate">-</div><div class="sub">실적 ÷ 목표</div></div>
+        </div>
+        <div class="charts-grid">
+            <div class="chart-card full">
+                <h3 id="rev-c-chart-title">월별 목표 vs 실적 (전사 합계)</h3>
+                <div class="chart-container"><canvas id="chart-rev-company"></canvas></div>
+            </div>
+        </div>
+        <div class="table-card">
+            <h3 id="rev-c-table-title">파트·제품별 목표·실적</h3>
+            <div class="rev-wrap"><table class="rev-table" id="rev-company-table"></table></div>
+        </div>
+        <div class="table-card">
+            <h3 id="rev-q-title">파트별 분기 매출<span class="unit-note">단위: 백만원</span></h3>
+            <div class="rev-wrap"><table class="rev-table" id="rev-quarter-table"></table></div>
+        </div>
+    </div>
+</div>
+
 <!-- ═══════════════ 카드현황 TAB ═══════════════ -->
 <div class="tab-content" id="tab-board">
     <div class="board-owners" id="board-owners"></div>
@@ -846,7 +931,7 @@
                 <button class="mql-filter-btn" data-mqlraw="nonsql" onclick="setMqlRawFilter('nonsql')">딜 없음</button>
             </div>
         </div>
-        <div class="chart-note"><b>산출 근거</b> MQL 연락처 = 그해 '(가입요청)리드'·'(사용문의)리드' 단계에 처음 들어온 연락처(내부 계정 제외) · MQL 회사 = 연락처의 연결 회사, 없으면 연결 딜의 회사, 그것도 없으면 1명 = 1곳 · 같은 회사의 MQL 연락처는 그 회사와 같은 줄에 묶어 표시 · SQL = 첫 MQL일 이후 AE 파이프라인 딜 생성</div>
+        <div class="chart-note"><b>산출 근거</b> MQL 연락처 = 그해 '(가입요청)리드'·'(사용문의)리드' 단계에 처음 들어온 연락처(내부 계정 제외) · MQL 회사 = 연락처의 연결 회사, 없으면 연결 딜의 회사, 그것도 없으면 1명 = 1곳 · 같은 회사의 MQL 연락처는 그 회사와 같은 줄에 묶어 표시 · SQL = 첫 MQL일 이후 AE 파이프라인 딜 생성 · 정렬: 최근일 순(1순위 MQL 진입일, 2순위 SQL 딜 생성일)</div>
         <div id="mqlraw-summary" style="font-size:13px; color:var(--text-muted); margin-bottom:10px"></div>
         <div id="mqlraw-scroll" style="max-height:72vh; overflow:auto">
             <table class="mqlraw-table">
@@ -1594,7 +1679,279 @@ function switchTab(tab) {
     if (tab === 'marketing') loadMarketingTab();
     if (tab === 'activity') loadActivityTab();
     if (tab === 'board') loadDealBoard();
+    if (tab === 'revenue') loadRevenueTab();
     if (tab === 'mqlraw') loadMqlRaw();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 매출현황 Tab - Drive 엑셀의 '대시보드'·'전사통합' 시트 (서버가 10분 캐시로 읽어 둠)
+// ═══════════════════════════════════════════════════════════════
+
+let revState = { json: null, year: null, metric: '매출액' };
+// 제품 색은 제품 이름에 고정 (연도·표가 달라도 같은 제품은 같은 색). 비슷한 색(주황·노랑)이 이웃하지 않게 지정
+const REV_PRODUCT_COLORS = {
+    'Roouty': '#3b82f6', 'RooutyPro': '#22c55e', 'ColdEye': '#f59e0b', 'Analytics': '#ef4444',
+    'RooutyPlus': '#a855f7', 'RooutyOne': '#84cc16', 'RS_RooutyPlus': '#ec4899', 'LOS': '#ec4899', 'DX': '#06b6d4',
+};
+function revColor(name) { return REV_PRODUCT_COLORS[name] || '#64748b'; }
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const mil = (n) => (n == null || n === '') ? '' : new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 0 }).format(n / 1e6);
+const won = (n) => (n == null) ? '' : fmt(n) + '원';
+function rateCls(r) { return r == null ? 'muted' : r >= 100 ? 'rate-good' : r >= 80 ? 'rate-mid' : 'rate-low'; }
+function rateTxt(r) { return r == null ? '-' : r.toFixed(1) + '%'; }
+function pct(a, t) { return (a == null || !t) ? null : a / t * 100; }
+
+async function loadRevenueTab() {
+    if (!revState.json) {
+        const res = await fetch(API + '/api/dashboard/sales-sheet');
+        revState.json = await res.json();
+    }
+    const j = revState.json || {};
+    const errEl = document.getElementById('rev-error');
+    const bodyEl = document.getElementById('rev-body');
+    if (!j.dashboard && !j.company) {
+        errEl.style.display = '';
+        errEl.innerHTML = '<b>매출현황 엑셀을 읽지 못했습니다.</b><br>' + esc(j.error || '데이터가 없습니다.');
+        bodyEl.style.display = 'none';
+        return;
+    }
+    errEl.style.display = 'none';
+    bodyEl.style.display = '';
+    const src = j.source || {};
+    const mt = src.modified_time ? new Date(src.modified_time).toLocaleString('ko-KR') : '-';
+    document.getElementById('rev-source').textContent =
+        `출처: ${src.name || '매출현황 엑셀'} · 엑셀 마지막 수정 ${mt} · 10분마다 다시 읽음 (🔄 동기화를 누르면 바로 다시 읽음)`;
+    renderRevDashboard(j.dashboard, j.company);
+    const years = (j.company && j.company.years) || [];
+    if (revState.year == null) {
+        const now = new Date().getFullYear();
+        revState.year = years.includes(now) ? now : years[years.length - 1];
+    }
+    document.getElementById('rev-year-btns').innerHTML = years.map(y =>
+        `<button class="mql-filter-btn${y === revState.year ? ' active' : ''}" onclick="setRevYear(${y})">${y}년</button>`).join(' ');
+    renderRevCompany();
+}
+
+function setRevYear(y) { revState.year = y; loadRevenueTab(); }
+function setRevMetric(m) {
+    revState.metric = m;
+    document.querySelectorAll('#tab-revenue [data-metric]').forEach(b => b.classList.toggle('active', b.dataset.metric === m));
+    renderRevCompany();
+}
+
+function renderRevDashboard(d, company) {
+    if (!d || !d.monthly) return;
+    const m = d.monthly, year = m.year || '';
+    document.getElementById('rev-dash-title').textContent = `${year}년 매출 현황`;
+    const totals = m.rows.map(r => r.total || 0);
+    const ytd = totals.reduce((a, b) => a + b, 0);
+    let last = -1;
+    totals.forEach((t, i) => { if (t > 0) last = i; });
+
+    document.getElementById('rev-kpi-ytd-label').textContent = `${year}년 누적 매출`;
+    document.getElementById('rev-kpi-ytd').textContent = fmtM(ytd);
+    document.getElementById('rev-kpi-ytd-sub').textContent = won(ytd);
+    // 연간 목표: 전사통합 '합계/목표/매출액' 행의 같은 연도 합계
+    const tgtRow = company && company.rows.find(r => r.group === '합계' && r.kind === '목표' && r.metric === '매출액');
+    const tgt = tgtRow && tgtRow.years[String(year)] ? tgtRow.years[String(year)].total : null;
+    const rate = pct(ytd, tgt);
+    const rateEl = document.getElementById('rev-kpi-rate');
+    rateEl.textContent = rateTxt(rate);
+    document.getElementById('rev-kpi-rate-sub').textContent = tgt ? `목표 ${fmtM(tgt)} ('전사통합' 시트)` : '목표 정보 없음';
+    if (last >= 0) {
+        const r = m.rows[last], prev = last > 0 ? totals[last - 1] : null;
+        document.getElementById('rev-kpi-month-label').textContent = `${r.month} 매출`;
+        document.getElementById('rev-kpi-month').textContent = fmtM(r.total);
+        const diff = prev ? ((r.total - prev) / prev * 100) : null;
+        document.getElementById('rev-kpi-month-sub').textContent =
+            prev ? `전월 ${fmtM(prev)} 대비 ${diff >= 0 ? '+' : ''}${diff.toFixed(1)}%` : '';
+    }
+    const nc = d.new_customers || [];
+    document.getElementById('rev-kpi-new').textContent = nc.length + '곳';
+    document.getElementById('rev-kpi-new-sub').textContent = nc.length ? `이번 달 매출 ${fmtM(nc.reduce((a, c) => a + c.this_month, 0))}` : '';
+
+    // 제품별 월 매출 (누적 막대)
+    const products = m.products;
+    if (charts.revProduct) charts.revProduct.destroy();
+    charts.revProduct = new Chart(document.getElementById('chart-rev-product'), {
+        type: 'bar',
+        data: {
+            labels: m.rows.map(r => r.month),
+            datasets: products.map(p => ({
+                label: p, data: m.rows.map(r => r.values[p] || 0),
+                backgroundColor: revColor(p), borderColor: '#1e293b', borderWidth: { top: 2 }, borderRadius: 4, borderSkipped: 'bottom',
+            })),
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            layout: { padding: { top: 20 } },
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+                stackedTotal: { display: true, currency: true },
+                legend: { position: 'top', labels: { boxWidth: 12, padding: 14 } },
+                tooltip: {
+                    filter: it => it.parsed.y > 0,
+                    callbacks: {
+                        label: ctx => ctx.dataset.label + ': ' + fmt(ctx.parsed.y) + '원',
+                        footer: items => '합계: ' + fmt(items.reduce((a, it) => a + it.parsed.y, 0)) + '원',
+                    }
+                }
+            },
+            scales: {
+                y: { stacked: true, ticks: { callback: v => fmtM(v) }, grid: { color: '#334155' } },
+                x: { stacked: true, grid: { display: false } }
+            }
+        }
+    });
+
+    // 제품별 월 매출표 (행: 제품, 열: 월 + 합계)
+    const cell = (v) => `<td title="${v ? won(v) : ''}" class="${v ? '' : 'muted'}">${v ? mil(v) : '-'}</td>`;
+    let h = '<thead><tr><th>제품</th>' + m.rows.map(r => `<th>${esc(r.month)}</th>`).join('') + '<th class="sum">합계</th></tr></thead><tbody>';
+    products.forEach(p => {
+        const vals = m.rows.map(r => r.values[p] || 0), sum = vals.reduce((a, b) => a + b, 0);
+        h += `<tr><td class="l"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${revColor(p)};margin-right:6px"></span>${esc(p)}</td>`
+           + vals.map(cell).join('') + `<td class="sum" title="${won(sum)}">${mil(sum)}</td></tr>`;
+    });
+    h += '<tr class="total"><td class="l">합계</td>' + totals.map(cell).join('') + `<td class="sum" title="${won(ytd)}">${mil(ytd)}</td></tr></tbody>`;
+    document.getElementById('rev-product-table').innerHTML = h;
+
+    // 상위 3 고객사
+    let t = '<thead><tr><th>제품</th><th style="text-align:center">순위</th><th class="l">고객사</th><th>매출액</th></tr></thead><tbody>';
+    let prevP = null;
+    (d.top3 || []).forEach(r => {
+        const first = r.product !== prevP; prevP = r.product;
+        t += `<tr class="${first ? 'grp' : ''}"><td class="l">${first ? esc(r.product) : ''}</td><td style="text-align:center" class="muted">${r.rank}</td>`
+           + `<td class="l" style="font-weight:400">${esc(r.customer)}</td><td title="${won(r.amount)}">${fmtM(r.amount)}</td></tr>`;
+    });
+    document.getElementById('rev-top3-table').innerHTML = t + '</tbody>';
+
+    // 당월 신규 고객사
+    let n = '<thead><tr><th class="l">고객사</th><th>이번 달 매출</th><th>전월 매출</th></tr></thead><tbody>';
+    if (!nc.length) n += '<tr><td colspan="3" class="muted" style="text-align:center">신규 고객사 없음</td></tr>';
+    nc.forEach(c => {
+        n += `<tr><td class="l">${esc(c.customer)}</td><td>${won(c.this_month)}</td><td class="muted">${won(c.prev_month)}</td></tr>`;
+    });
+    document.getElementById('rev-new-table').innerHTML = n + '</tbody>';
+}
+
+function renderRevCompany() {
+    const c = revState.json && revState.json.company;
+    if (!c) return;
+    const y = String(revState.year), metric = revState.metric, isAmt = metric === '매출액';
+    const fmtV = (v) => v == null ? '-' : (isAmt ? mil(v) : fmt(v));
+    const fmtBig = (v) => v == null ? '-' : (isAmt ? fmtM(v) : fmt(v) + '곳');
+    const ys = (r) => (r && r.years[y]) || { months: Array(12).fill(null), total: null };
+    const find = (group, product, kind) => c.rows.find(r => r.group === group && r.product === product && r.kind === kind && r.metric === metric);
+
+    // KPI + 차트: 전사 합계 (거래처수는 합계 행이 없어 제품별 합으로 계산)
+    let tgt, act;
+    if (isAmt) {
+        tgt = ys(find('합계', '합계', '목표')); act = ys(find('합계', '합계', '실적'));
+    } else {
+        const sumRows = (kind) => {
+            const rows = c.rows.filter(r => r.group !== '합계' && r.kind === kind && r.metric === metric).map(ys);
+            const months = Array.from({ length: 12 }, (_, i) => {
+                const vs = rows.map(r => r.months[i]).filter(v => v != null);
+                return vs.length ? vs.reduce((a, b) => a + b, 0) : null;
+            });
+            const tots = rows.map(r => r.total).filter(v => v != null);
+            return { months, total: tots.length ? tots.reduce((a, b) => a + b, 0) : null };
+        };
+        tgt = sumRows('목표'); act = sumRows('실적');
+    }
+    document.getElementById('rev-c-target-label').textContent = `${y}년 목표 ${metric}`;
+    document.getElementById('rev-c-actual-label').textContent = `${y}년 실적 ${metric}`;
+    document.getElementById('rev-c-target').textContent = fmtBig(tgt.total);
+    document.getElementById('rev-c-actual').textContent = fmtBig(act.total);
+    document.getElementById('rev-c-target-sub').textContent = isAmt && tgt.total != null ? won(tgt.total) : (isAmt ? '' : '제품별 연말 목표 거래처 수의 합');
+    document.getElementById('rev-c-actual-sub').textContent = isAmt && act.total != null ? won(act.total) : (isAmt ? '' : "제품별 '합계' 칸 값의 합");
+    const rEl = document.getElementById('rev-c-rate');
+    const rr = pct(act.total, tgt.total);
+    rEl.textContent = rateTxt(rr);
+    rEl.className = 'value ' + rateCls(rr);
+    document.getElementById('rev-c-chart-title').textContent = `${y}년 월별 목표 vs 실적 ${metric} (전사 합계)`;
+
+    const months = Array.from({ length: 12 }, (_, i) => `${i + 1}월`);
+    if (charts.revCompany) charts.revCompany.destroy();
+    charts.revCompany = new Chart(document.getElementById('chart-rev-company'), {
+        type: 'bar',
+        data: {
+            labels: months,
+            datasets: [
+                { label: '목표', data: tgt.months, backgroundColor: '#64748b', borderRadius: 4, borderSkipped: 'bottom' },
+                { label: '실적', data: act.months, backgroundColor: '#3b82f6', borderRadius: 4, borderSkipped: 'bottom' },
+            ],
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            datasets: { bar: { categoryPercentage: 0.7, barPercentage: 0.9 } },
+            plugins: {
+                legend: { position: 'top', labels: { boxWidth: 12, padding: 14 } },
+                tooltip: {
+                    callbacks: {
+                        label: ctx => ctx.dataset.label + ': ' + (ctx.parsed.y == null ? '-' : (isAmt ? fmt(ctx.parsed.y) + '원' : fmt(ctx.parsed.y) + '곳')),
+                        footer: items => {
+                            const i = items[0].dataIndex, r = pct(act.months[i], tgt.months[i]);
+                            return r == null ? '' : '달성률: ' + rateTxt(r);
+                        },
+                    }
+                }
+            },
+            scales: {
+                y: { beginAtZero: true, ticks: { callback: v => isAmt ? fmtM(v) : fmt(v) }, grid: { color: '#334155' } },
+                x: { grid: { display: false } }
+            }
+        }
+    });
+
+    // 파트·제품별 표: 제품마다 목표 / 실적 / 달성률 3줄
+    document.getElementById('rev-c-table-title').innerHTML =
+        `${y}년 파트·제품별 목표·실적 (${metric})` + (isAmt ? '<span class="unit-note">단위: 백만원</span>' : '<span class="unit-note">단위: 곳 · 합계 칸은 엑셀 값 그대로</span>');
+    const groups = [];
+    c.rows.forEach(r => {
+        if (r.metric !== metric) return;
+        let g = groups.find(x => x.group === r.group && x.product === r.product);
+        if (!g) groups.push(g = { group: r.group, product: r.product });
+        g[r.kind] = ys(r);
+    });
+    let h = '<thead><tr><th class="l">파트</th><th class="l">제품</th><th class="l">구분</th>' + months.map(mm => `<th>${mm}</th>`).join('') + '<th class="sum">합계</th></tr></thead><tbody>';
+    let prevG = null;
+    groups.forEach(g => {
+        const T = g['목표'] || ys(null), A = g['실적'] || ys(null);
+        const empty = [T.total, A.total, ...T.months, ...A.months].every(v => v == null || v === 0);
+        if (empty) return;   // 해당 연도에 값이 전혀 없는 제품은 생략
+        const isTotal = g.group === '합계';
+        const gLabel = g.group !== prevG ? (isTotal ? '전사' : g.group) : '';
+        prevG = g.group;
+        const cls = isTotal ? 'total' : 'grp';
+        const tip = (v) => isAmt && v != null ? ` title="${won(v)}"` : '';
+        h += `<tr class="${cls}"><td class="l">${esc(gLabel)}</td><td class="l">${isTotal ? '합계' : esc(g.product)}</td><td class="l kind">목표</td>`
+           + T.months.map(v => `<td class="muted"${tip(v)}>${fmtV(v)}</td>`).join('') + `<td class="sum muted"${tip(T.total)}>${fmtV(T.total)}</td></tr>`;
+        h += `<tr class="${isTotal ? 'total' : ''}"><td></td><td></td><td class="l kind">실적</td>`
+           + A.months.map(v => `<td${tip(v)}>${fmtV(v)}</td>`).join('') + `<td class="sum"${tip(A.total)}>${fmtV(A.total)}</td></tr>`;
+        h += `<tr class="${isTotal ? 'total' : ''}"><td></td><td></td><td class="l kind">달성률</td>`
+           + A.months.map((v, i) => { const r = pct(v, T.months[i]); return `<td class="${rateCls(r)}">${r == null ? '' : r.toFixed(0) + '%'}</td>`; }).join('')
+           + (() => { const r = pct(A.total, T.total); return `<td class="sum ${rateCls(r)}">${rateTxt(r)}</td>`; })() + '</tr>';
+    });
+    document.getElementById('rev-company-table').innerHTML = h + '</tbody>';
+
+    // 파트별 분기 매출 ('월별' 요약 행을 분기로 묶음)
+    document.getElementById('rev-q-title').innerHTML = `${y}년 파트별 분기 매출<span class="unit-note">단위: 백만원 · '전사통합' 시트 '월별' 요약 행 기준</span>`;
+    const qs = ['1분기', '2분기', '3분기', '4분기'];
+    let q = '<thead><tr><th class="l">파트</th>' + qs.map(x => `<th>${x}</th>`).join('') + '<th class="sum">합계</th></tr></thead><tbody>';
+    (c.by_part || []).forEach(p => {
+        const s = ys(p);
+        const vals = qs.map((_, k) => {
+            const vs = s.months.slice(k * 3, k * 3 + 3).filter(v => v != null);
+            return vs.length ? vs.reduce((a, b) => a + b, 0) : null;
+        });
+        if ([...vals, s.total].every(v => v == null || v === 0)) return;
+        const tip = (v) => v != null ? ` title="${won(v)}"` : '';
+        q += `<tr class="${p.part === '합계' ? 'total' : ''}"><td class="l">${esc(p.part)}</td>`
+           + vals.map(v => `<td${tip(v)}>${v == null ? '-' : mil(v)}</td>`).join('') + `<td class="sum"${tip(s.total)}>${s.total == null ? '-' : mil(s.total)}</td></tr>`;
+    });
+    document.getElementById('rev-quarter-table').innerHTML = q + '</tbody>';
 }
 
 // ═══════════════════════════════════════════════════════════════

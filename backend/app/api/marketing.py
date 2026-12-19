@@ -462,9 +462,15 @@ def mql_raw(
     names = {str(i): n for i, n in db.query(RawCompany.hs_object_id, RawCompany.name).filter(RawCompany.hs_object_id.in_(co_ids))} if co_ids else {}
     day = lambda t: t.strftime("%Y-%m-%d") if t else None  # noqa: E731
 
+    # 최근일 순: 1순위 MQL 진입일(묶음의 가장 최근 MQL, 날짜 단위), 2순위 SQL 딜 생성일(가장 최근), 둘 다 내림차순
+    def recent_key(c):
+        last_mql = max(mq[i]["mql_at"] for i in c["contacts"])
+        last_sql = max((ds["deals"][d]["created"] for d in c["sql_deals"] if ds["deals"][d]["created"]), default=None)
+        return (last_mql.date(), last_sql.timestamp() if last_sql else 0, last_mql, c["key"])
+
     groups = []
-    for co in sorted(ds["companies"].values(), key=lambda c: (c["first"], c["key"])):
-        cids = sorted(co["contacts"], key=lambda i: (mq[i]["mql_at"], i))
+    for co in sorted(ds["companies"].values(), key=recent_key, reverse=True):
+        cids = sorted(co["contacts"], key=lambda i: (mq[i]["mql_at"], i), reverse=True)
         first_c = stg.get(cids[0])
         key = co["key"]
         if key.isdigit():
@@ -487,7 +493,7 @@ def mql_raw(
                 "via": m["via"],
             })
         deals = []
-        for did in sorted(co["sql_deals"], key=lambda d: ds["deals"][d]["created"]):
+        for did in sorted(co["sql_deals"], key=lambda d: ds["deals"][d]["created"], reverse=True):
             sd = stg_deals.get(did)
             deals.append({"id": str(did), "name": (sd.dealname if sd else ds["deals"][did]["name"]) or "",
                           "stage": (sd.dealstage_label if sd else None) or "(단계 없음)",
