@@ -251,10 +251,12 @@ def _kpi_dataset(db: Session, year: int) -> dict:
         if mql_at.year != year:
             continue
         key = _usable_company(p.get("associatedcompanyid"))
+        via = "contact"  # 회사가 정해진 경로 (MQL 근거 탭 표시용)
         if not key:
             linked = sorted(contact_deals.get(cid, []), key=lambda d: (deals[d]["created"] or datetime.max.replace(tzinfo=KST), d))
             key = deals[linked[0]]["key"] if linked else f"C{cid}"
-        mqls.append({"id": cid, "mql_at": mql_at, "key": key,
+            via = "deal" if linked else "none"
+        mqls.append({"id": cid, "mql_at": mql_at, "key": key, "via": via,
                      "signup_at": entries[0], "inquiry_at": entries[1]})
 
     # MQL 회사: 첫 MQL 시점, SQL = 그 뒤에 생긴 AE 딜
@@ -442,6 +444,65 @@ def mql_leads(
         rows.append({**co, "month": int(ym[5:7])})
     rows.sort(key=lambda r: r["first_mql_date"])
     return {"year": target_year, "month": month, "portal_id": HUBSPOT_PORTAL_ID, "data": rows}
+
+
+@router.get("/marketing/mql-raw")
+def mql_raw(
+    year: int | None = Query(None),
+    db: Session = Depends(get_db),
+):
+    """MQL 근거 탭: 그해 MQL 연락처(좌)와 MQL 회사(우). 회사별로 묶어 같은 줄에 나란히 보이도록 회사 단위 그룹으로 반환."""
+    target_year = year if isinstance(year, int) else datetime.now(KST).year
+    ds = _kpi_dataset(db, target_year)
+    mq = {m["id"]: m for m in ds["mqls"]}
+    stg = {c.hs_object_id: c for c in db.query(StgContact).filter(StgContact.hs_object_id.in_(list(mq)))} if mq else {}
+    deal_ids = {d for co in ds["companies"].values() for d in co["sql_deals"]}
+    stg_deals = {d.hs_object_id: d for d in db.query(StgDeal).filter(StgDeal.hs_object_id.in_(list(deal_ids)))} if deal_ids else {}
+    co_ids = [int(k) for k in ds["companies"] if k.isdigit()]
+    names = {str(i): n for i, n in db.query(RawCompany.hs_object_id, RawCompany.name).filter(RawCompany.hs_object_id.in_(co_ids))} if co_ids else {}
+    day = lambda t: t.strftime("%Y-%m-%d") if t else None  # noqa: E731
+
+    groups = []
+    for co in sorted(ds["companies"].values(), key=lambda c: (c["first"], c["key"])):
+        cids = sorted(co["contacts"], key=lambda i: (mq[i]["mql_at"], i))
+        first_c = stg.get(cids[0])
+        key = co["key"]
+        if key.isdigit():
+            kind, name = "HubSpot 회사", names.get(key) or (first_c.company if first_c else None)
+        elif key.startswith("D"):
+            kind, name = "딜 기준 (회사 미연결)", ds["deals"].get(int(key[1:]), {}).get("name")
+        else:
+            kind, name = "회사 없음 (1명 = 1곳)", first_c.company if first_c else None
+        contacts = []
+        for i in cids:
+            m, c = mq[i], stg.get(i)
+            sig, inq = m["signup_at"], m["inquiry_at"]
+            contacts.append({
+                "id": str(i),
+                "name": ((c.full_name or "").strip() if c else "") or "(이름 없음)",
+                "company": ((c.company or "").strip() if c else "") or None,
+                "owner": c.owner_name if c else None,
+                "mql_date": day(m["mql_at"]),
+                "signup_date": day(sig), "inquiry_date": day(inq),
+                "via": m["via"],
+            })
+        deals = []
+        for did in sorted(co["sql_deals"], key=lambda d: ds["deals"][d]["created"]):
+            sd = stg_deals.get(did)
+            deals.append({"id": str(did), "name": (sd.dealname if sd else ds["deals"][did]["name"]) or "",
+                          "stage": (sd.dealstage_label if sd else None) or "(단계 없음)",
+                          "created": day(ds["deals"][did]["created"])})
+        groups.append({
+            "key": key, "company_id": key if key.isdigit() else None, "kind": kind,
+            "name": (name or "").strip() or "(회사명 없음)",
+            "first_mql_date": day(co["first"]), "mql_count": len(cids),
+            "is_sql": co["is_sql"], "deals": deals, "contacts": contacts,
+        })
+    return {
+        "year": target_year, "portal_id": HUBSPOT_PORTAL_ID, "groups": groups,
+        "total_contacts": sum(len(g["contacts"]) for g in groups),
+        "total_companies": len(groups), "total_sql": sum(1 for g in groups if g["is_sql"]),
+    }
 
 
 @router.get("/marketing/channel-leads")

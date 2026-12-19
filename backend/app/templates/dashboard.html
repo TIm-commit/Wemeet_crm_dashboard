@@ -243,6 +243,21 @@
         .deal-card-act.warn { color: #fbbf24; border-color: #78350f; }
         .deal-card-act.stale { color: #f87171; border-color: #7f1d1d; }
         .title-total { color: #60a5fa; font-weight: 700; margin-left: 6px; }
+        /* MQL 근거 탭 */
+        .mqlraw-table th, .mqlraw-table td { white-space: nowrap; font-size: 12.5px; padding: 6px 8px; vertical-align: top; }
+        .mqlraw-table thead tr:first-child th { position: sticky; top: 0; z-index: 3; }
+        .mqlraw-table thead tr:nth-child(2) th { position: sticky; top: 31px; z-index: 3; background: var(--surface); }
+        .mqlraw-table tr.band th { text-align: center; font-weight: 700; font-size: 13px; height: 31px; box-sizing: border-box; }
+        .mqlraw-table .band-left { background: #14532d; color: #bbf7d0; }
+        .mqlraw-table .band-right { background: #3b0764; color: #e9d5ff; }
+        .mqlraw-table th.gap, .mqlraw-table td.gap { width: 10px; min-width: 10px; padding: 0; background: var(--bg); border: none; }
+        .mqlraw-table tbody tr.grp-start td:not(.gap) { border-top: 2px solid #475569; }
+        .mqlraw-table td.co { background: rgba(168, 85, 247, 0.06); white-space: normal; min-width: 110px; }
+        .mqlraw-table td.co-deals { white-space: normal; min-width: 200px; }
+        .mqlraw-table .tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 4px; background: #334155; color: #cbd5e1; }
+        .mqlraw-table .tag.sql { background: #166534; color: #bbf7d0; }
+        .mqlraw-table .tag.no { background: #3f3f46; color: #a1a1aa; }
+        .mqlraw-table a { color: #93c5fd; text-decoration: none; }
         .chart-note { font-size: 12px; color: var(--text-muted); margin: -10px 0 12px; line-height: 1.5; }
         .chart-note b { color: #fde047; font-weight: 600; margin-right: 4px; }
         .board-empty { color: var(--text-muted); font-size: 13px; text-align: center; padding: 16px 0; }
@@ -395,14 +410,14 @@
 
 <!-- Filters -->
 <!-- data-tabs: 그 필터가 실제로 적용되는 탭. 다른 탭에서는 숨김 -->
-<div class="filters" id="filters-bar" data-tabs="sales marketing">
-    <label data-tabs="sales marketing">연도</label>
-    <select id="filter-year" data-tabs="sales marketing"></select>
+<div class="filters" id="filters-bar" data-tabs="sales marketing mqlraw">
+    <label data-tabs="sales marketing mqlraw">연도</label>
+    <select id="filter-year" data-tabs="sales marketing mqlraw"></select>
     <label data-tabs="sales">담당자</label>
     <select id="filter-owner" data-tabs="sales"><option value="">전체</option></select>
     <label data-tabs="sales">제품</label>
     <select id="filter-product" data-tabs="sales"><option value="">전체</option></select>
-    <button onclick="applyFilters()" data-tabs="sales marketing">적용</button>
+    <button onclick="applyFilters()" data-tabs="sales marketing mqlraw">적용</button>
 </div>
 
 <!-- Tabs -->
@@ -412,6 +427,7 @@
     <!-- Activity 탭은 현재 쓰지 않아 숨김. 다시 쓰려면 style="display:none" 제거 + streamlit_app.py 사전 조회 복구 -->
     <button class="tab-btn" data-tab="activity" onclick="switchTab('activity')" style="display:none">Activity</button>
     <button class="tab-btn" data-tab="board" onclick="switchTab('board')">카드현황</button>
+    <button class="tab-btn" data-tab="mqlraw" onclick="switchTab('mqlraw')">MQL 근거</button>
 </div>
 
 <div class="container">
@@ -817,6 +833,41 @@
     </div>
 </div>
 
+<!-- ═══════════════ MQL 근거 TAB: 좌 MQL 연락처 / 우 MQL 회사 ═══════════════ -->
+<div class="tab-content" id="tab-mqlraw">
+    <div class="table-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:8px">
+            <h3 id="mqlraw-title" style="margin:0">MQL 근거</h3>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap">
+                <input id="mqlraw-search" type="search" placeholder="연락처·회사 검색" oninput="renderMqlRaw()"
+                       style="background:var(--surface); border:1px solid var(--border); color:var(--text); border-radius:6px; padding:6px 10px; font-size:13px; width:180px">
+                <button class="mql-filter-btn active" data-mqlraw="all" onclick="setMqlRawFilter('all')">전체 회사</button>
+                <button class="mql-filter-btn" data-mqlraw="sql" onclick="setMqlRawFilter('sql')">SQL 회사</button>
+                <button class="mql-filter-btn" data-mqlraw="nonsql" onclick="setMqlRawFilter('nonsql')">딜 없음</button>
+            </div>
+        </div>
+        <div class="chart-note"><b>산출 근거</b> MQL 연락처 = 그해 '(가입요청)리드'·'(사용문의)리드' 단계에 처음 들어온 연락처(내부 계정 제외) · MQL 회사 = 연락처의 연결 회사, 없으면 연결 딜의 회사, 그것도 없으면 1명 = 1곳 · 같은 회사의 MQL 연락처는 그 회사와 같은 줄에 묶어 표시 · SQL = 첫 MQL일 이후 AE 파이프라인 딜 생성</div>
+        <div id="mqlraw-summary" style="font-size:13px; color:var(--text-muted); margin-bottom:10px"></div>
+        <div id="mqlraw-scroll" style="max-height:72vh; overflow:auto">
+            <table class="mqlraw-table">
+                <thead>
+                    <tr class="band">
+                        <th colspan="7" class="band-left" id="mqlraw-band-left">MQL 연락처</th>
+                        <th class="gap"></th>
+                        <th colspan="6" class="band-right" id="mqlraw-band-right">MQL 회사</th>
+                    </tr>
+                    <tr>
+                        <th class="right">No</th><th>연락처</th><th>연락처의 회사명</th><th>MQL 진입일</th><th>경로</th><th>담당자</th><th>회사 연결</th>
+                        <th class="gap"></th>
+                        <th>회사</th><th>구분</th><th>첫 MQL일</th><th class="right">MQL 수</th><th>SQL</th><th>SQL 딜 (단계)</th>
+                    </tr>
+                </thead>
+                <tbody id="mqlraw-body"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
 </div><!-- /container -->
 
 <script>
@@ -1031,6 +1082,7 @@ let currentTab = 'sales';
 function applyFilters() {
     currentYear = parseInt(document.getElementById('filter-year').value) || new Date().getFullYear();
     if (currentTab === 'marketing') { loadMarketingTab(); return; }
+    if (currentTab === 'mqlraw') { loadMqlRaw(); return; }
     loadMonthlyRevenue();
     loadOwnerPerformance();
     loadPipelineFunnel();
@@ -1542,6 +1594,85 @@ function switchTab(tab) {
     if (tab === 'marketing') loadMarketingTab();
     if (tab === 'activity') loadActivityTab();
     if (tab === 'board') loadDealBoard();
+    if (tab === 'mqlraw') loadMqlRaw();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// MQL 근거 Tab - 좌: MQL 연락처 / 우: MQL 회사 (같은 회사는 같은 줄에 묶음)
+// ═══════════════════════════════════════════════════════════════
+
+let mqlRawState = { json: null, filter: 'all' };
+
+async function loadMqlRaw() {
+    const res = await fetch(API + `/api/dashboard/marketing/mql-raw?year=${currentYear}`);
+    mqlRawState.json = await res.json();
+    renderMqlRaw();
+}
+
+function setMqlRawFilter(f) {
+    mqlRawState.filter = f;
+    document.querySelectorAll('[data-mqlraw]').forEach(b => b.classList.toggle('active', b.dataset.mqlraw === f));
+    renderMqlRaw();
+}
+
+function renderMqlRaw() {
+    const json = mqlRawState.json;
+    if (!json) return;
+    const portal = json.portal_id;
+    const q = (document.getElementById('mqlraw-search').value || '').trim().toLowerCase();
+    const f = mqlRawState.filter;
+    const groups = (json.groups || []).filter(g => {
+        if (f === 'sql' && !g.is_sql) return false;
+        if (f === 'nonsql' && g.is_sql) return false;
+        if (!q) return true;
+        return g.name.toLowerCase().includes(q) || g.contacts.some(c =>
+            (c.name || '').toLowerCase().includes(q) || (c.company || '').toLowerCase().includes(q));
+    });
+    const nC = groups.reduce((s, g) => s + g.contacts.length, 0);
+    const nS = groups.filter(g => g.is_sql).length;
+    document.getElementById('mqlraw-title').textContent = `MQL 근거 (${json.year}년)`;
+    document.getElementById('mqlraw-band-left').textContent = `MQL 연락처 ${fmt(nC)}명`;
+    document.getElementById('mqlraw-band-right').textContent = `MQL 회사 ${fmt(groups.length)}곳 · SQL ${fmt(nS)}곳`;
+    const rate = json.total_companies ? (json.total_sql / json.total_companies * 100).toFixed(1) : '-';
+    document.getElementById('mqlraw-summary').textContent =
+        `${json.year}년 전체: MQL 연락처 ${fmt(json.total_contacts)}명 → MQL 회사 ${fmt(json.total_companies)}곳 → SQL 회사 ${fmt(json.total_sql)}곳 (M3 ${rate}%)`
+        + (q || f !== 'all' ? ` · 지금 표시: 회사 ${fmt(groups.length)}곳, 연락처 ${fmt(nC)}명` : '');
+
+    const VIA = { contact: '연락처의 회사', deal: '연결 딜의 회사', none: '없음 (1명 = 1곳)' };
+    const link = (type, id, text) => id
+        ? `<a target="_blank" rel="noopener" href="https://app.hubspot.com/contacts/${portal}/record/${type}/${encodeURIComponent(id)}">${escHtml(text)}</a>`
+        : escHtml(text);
+    const path = c => [c.signup_date ? '가입요청' : null, c.inquiry_date ? '사용문의' : null].filter(Boolean).join(' · ');
+    let no = 0;
+    const html = groups.map(g => {
+        const n = g.contacts.length;
+        const coName = g.company_id ? link('0-2', g.company_id, g.name)
+            : (g.key.startsWith('D') ? link('0-3', g.key.slice(1), g.name) : escHtml(g.name));
+        const deals = g.deals.length
+            ? g.deals.map(d => `${link('0-3', d.id, d.name || '(딜명 없음)')} <span class="tag">${escHtml(d.stage)}</span> <span style="color:var(--text-muted)">${escHtml(d.created || '')}</span>`).join('<br>')
+            : '<span style="color:var(--text-muted)">-</span>';
+        return g.contacts.map((c, i) => {
+            no += 1;
+            const left = `<td class="right">${no}</td>
+                <td>${link('0-1', c.id, c.name)}</td>
+                <td>${escHtml(c.company || '-')}</td>
+                <td>${escHtml(c.mql_date || '')}</td>
+                <td>${escHtml(path(c))}</td>
+                <td>${escHtml(c.owner || '미배정')}</td>
+                <td>${escHtml(VIA[c.via] || '')}</td>
+                <td class="gap"></td>`;
+            const right = i === 0 ? `
+                <td class="co" rowspan="${n}"><b>${coName}</b></td>
+                <td class="co" rowspan="${n}">${escHtml(g.kind)}</td>
+                <td class="co" rowspan="${n}">${escHtml(g.first_mql_date)}</td>
+                <td class="co right" rowspan="${n}">${g.mql_count}</td>
+                <td class="co" rowspan="${n}">${g.is_sql ? '<span class="tag sql">SQL</span>' : '<span class="tag no">딜 없음</span>'}</td>
+                <td class="co co-deals" rowspan="${n}">${deals}</td>` : '';
+            return `<tr class="${i === 0 ? 'grp-start' : ''}">${left}${right}</tr>`;
+        }).join('');
+    }).join('');
+    document.getElementById('mqlraw-body').innerHTML = html
+        || '<tr><td colspan="14" style="text-align:center; color:var(--text-muted)">해당 MQL이 없습니다</td></tr>';
 }
 
 // ═══════════════════════════════════════════════════════════════

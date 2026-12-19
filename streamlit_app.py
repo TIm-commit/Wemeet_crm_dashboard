@@ -210,7 +210,7 @@ try:
         get_deal_board,
     )
     from app.api.marketing import (
-        marketing_summary, daily_leads, monthly_leads, mql_leads, channel_leads,
+        marketing_summary, daily_leads, monthly_leads, mql_leads, mql_raw, channel_leads,
         weekly_activity, owner_activity_breakdown, uncontacted_leads,
     )
     st.session_state.pop("_import_retry", None)
@@ -263,6 +263,7 @@ try:
         api_data[f"/api/dashboard/marketing/monthly-leads?year={year}"] = monthly_leads(year=year, db=db)
         api_data[f"/api/dashboard/marketing/channel-leads?year={year}"] = channel_leads(year_month=None, year=year, db=db)
         api_data[f"/api/dashboard/marketing/mql-leads?year={year}"] = mql_leads(year=year, month=None, db=db)
+        api_data[f"/api/dashboard/marketing/mql-raw?year={year}"] = mql_raw(year=year, db=db)
 
     # 필터 파라미터 조합용 추가 데이터
     for year in [datetime.now().year, datetime.now().year - 1]:
