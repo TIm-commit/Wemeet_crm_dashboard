@@ -8,8 +8,9 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.lookups import TEAM_OWNERS
+from app.lookups import HUBSPOT_PORTAL_ID, TEAM_OWNERS
 from app.models.mart import MartMonthlyRevenue, MartOwnerPotentialRevenue
+from app.models.raw import RawDeal
 from app.models.staging import StgDeal
 from app.models.sync_metadata import SyncMetadata
 
@@ -639,3 +640,55 @@ def get_deals_drilldown(
             for d in deals
         ],
     }
+
+
+# ─── 카드현황: 담당자별 딜 카드 보드 (AE Deal Pipeline) ──────────────
+
+AE_PIPELINE_CODE = "1949790931"
+BOARD_STAGES = ["Qualified Lead", "Discovery", "Appointment", "Opportunity",
+                "Proposal", "Negotiation", "Closed Won", "Pending", "Lost"]
+
+
+def _raw_props(v) -> dict:
+    """raw_properties는 문자열로 한 번 더 감싸 저장될 수 있어 dict로 변환."""
+    import json
+    if isinstance(v, str):
+        try:
+            v = json.loads(v)
+        except ValueError:
+            return {}
+    return v if isinstance(v, dict) else {}
+
+
+@router.get("/deal-board")
+def get_deal_board(db: Session = Depends(get_db)):
+    """담당자별 딜 카드 (카드명, 거래 설명, 최근 활동일). 대시보드 담당자 6명, AE Deal Pipeline."""
+    deals = (
+        db.query(StgDeal)
+        .filter(StgDeal.pipeline_code == AE_PIPELINE_CODE, StgDeal.owner_name.in_(TEAM_OWNERS))
+        .all()
+    )
+    props = {
+        r[0]: _raw_props(r[1])
+        for r in db.query(RawDeal.hs_object_id, RawDeal.raw_properties)
+        .filter(RawDeal.hs_object_id.in_([d.hs_object_id for d in deals] or [0]))
+        .all()
+    }
+    cards = []
+    for d in deals:
+        p = props.get(d.hs_object_id, {})
+        cards.append({
+            "id": str(d.hs_object_id),
+            "name": d.dealname,
+            "description": (p.get("description") or "").strip() or None,
+            "last_activity": p.get("notes_last_updated"),
+            "stage": d.dealstage_label or "(단계 없음)",
+            "owner": d.owner_name,
+        })
+    return {
+        "owners": TEAM_OWNERS,
+        "stages": BOARD_STAGES,
+        "portal_id": HUBSPOT_PORTAL_ID,
+        "data": cards,
+    }
+

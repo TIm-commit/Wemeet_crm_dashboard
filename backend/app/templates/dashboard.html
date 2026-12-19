@@ -199,6 +199,47 @@
         .stage-badge.lost { background: #3f1d1d; color: #f87171; }
         .stage-badge.pend { background: #27303f; color: #94a3b8; }
 
+        /* ── 카드현황 (담당자별 딜 보드) ── */
+        .board-owners { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+        .board-owner-btn {
+            background: var(--surface); color: var(--text-muted);
+            border: 1px solid var(--border); border-radius: 8px;
+            padding: 8px 14px; font-size: 14px; cursor: pointer;
+        }
+        .board-owner-btn .cnt { font-size: 12px; margin-left: 6px; opacity: .8; }
+        .board-owner-btn.active { background: #3b82f6; border-color: #3b82f6; color: #fff; }
+        .board { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 12px; align-items: flex-start; }
+        .board-col {
+            flex: 0 0 270px; background: var(--surface);
+            border: 1px solid var(--border); border-radius: 12px;
+            display: flex; flex-direction: column; max-height: 720px;
+        }
+        .board-col-head {
+            padding: 12px 14px; font-size: 14px; font-weight: 700;
+            border-bottom: 1px solid var(--border);
+            display: flex; justify-content: space-between;
+        }
+        .board-col-head .cnt { color: var(--text-muted); font-weight: 500; }
+        .board-col-body { padding: 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+        .deal-card {
+            background: var(--surface2); border: 1px solid var(--border);
+            border-radius: 10px; padding: 12px;
+        }
+        .deal-card-name { color: #60a5fa; font-weight: 700; font-size: 14px; text-decoration: none; line-height: 1.4; }
+        .deal-card-name:hover { text-decoration: underline; }
+        .deal-card-desc {
+            font-size: 13px; color: var(--text); margin-top: 6px; line-height: 1.5;
+            display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+        }
+        .deal-card-desc.empty { color: var(--text-muted); }
+        .deal-card-act {
+            display: inline-block; margin-top: 10px; font-size: 12px;
+            padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border); color: var(--text-muted);
+        }
+        .deal-card-act.warn { color: #fbbf24; border-color: #78350f; }
+        .deal-card-act.stale { color: #f87171; border-color: #7f1d1d; }
+        .board-empty { color: var(--text-muted); font-size: 13px; text-align: center; padding: 16px 0; }
+
         /* ── Drill-down Panel ── */
         .drilldown {
             background: var(--surface);
@@ -338,6 +379,7 @@
     <button class="tab-btn active" data-tab="sales" onclick="switchTab('sales')">Sales</button>
     <button class="tab-btn" data-tab="marketing" onclick="switchTab('marketing')">Marketing</button>
     <button class="tab-btn" data-tab="activity" onclick="switchTab('activity')">Activity</button>
+    <button class="tab-btn" data-tab="board" onclick="switchTab('board')">카드현황</button>
 </div>
 
 <div class="container">
@@ -686,6 +728,13 @@
             <tbody id="uncontacted-body"></tbody>
         </table>
     </div>
+</div>
+
+<!-- ═══════════════ 카드현황 TAB ═══════════════ -->
+<div class="tab-content" id="tab-board">
+    <div class="board-owners" id="board-owners"></div>
+    <div id="board-summary" style="font-size:13px; color:var(--text-muted); margin-bottom:12px"></div>
+    <div class="board" id="board"></div>
 </div>
 
 </div><!-- /container -->
@@ -1358,6 +1407,72 @@ function switchTab(tab) {
     closeDrilldown();
     if (tab === 'marketing') loadMarketingTab();
     if (tab === 'activity') loadActivityTab();
+    if (tab === 'board') loadDealBoard();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 카드현황 Tab - 담당자별 딜 카드 (AE Deal Pipeline)
+// ═══════════════════════════════════════════════════════════════
+
+let boardState = { json: null, owner: null };
+
+// 최근 활동일 → 'N일 전' / 'N달 전' (HubSpot 표기와 같은 방식)
+function relTime(iso) {
+    if (!iso) return null;
+    const t = new Date(iso);
+    if (isNaN(t)) return null;
+    const days = Math.floor((Date.now() - t.getTime()) / 86400000);
+    if (days <= 0) return { text: '오늘', days: 0 };
+    if (days === 1) return { text: '하루 전', days };
+    if (days < 30) return { text: `${days}일 전`, days };
+    if (days < 365) return { text: `${Math.floor(days / 30)}달 전`, days };
+    return { text: `${Math.floor(days / 365)}년 전`, days };
+}
+
+async function loadDealBoard() {
+    if (!boardState.json) {
+        const res = await fetch(API + '/api/dashboard/deal-board');
+        boardState.json = await res.json();
+    }
+    const json = boardState.json;
+    const owners = json.owners || [];
+    if (!boardState.owner) boardState.owner = owners[0];
+
+    const counts = {};
+    (json.data || []).forEach(d => { counts[d.owner] = (counts[d.owner] || 0) + 1; });
+    document.getElementById('board-owners').innerHTML = owners.map(o =>
+        `<button class="board-owner-btn ${o === boardState.owner ? 'active' : ''}" data-owner="${escHtml(o)}">` +
+        `${escHtml(o)}<span class="cnt">${counts[o] || 0}</span></button>`).join('');
+    document.querySelectorAll('.board-owner-btn').forEach(b =>
+        b.addEventListener('click', () => { boardState.owner = b.dataset.owner; loadDealBoard(); }));
+    renderDealBoard();
+}
+
+function renderDealBoard() {
+    const json = boardState.json;
+    const cards = (json.data || []).filter(d => d.owner === boardState.owner);
+    const stages = json.stages || [];
+    document.getElementById('board-summary').textContent =
+        `${boardState.owner} · AE Deal Pipeline · 거래 ${cards.length}건 · 최근 활동이 오래된 카드는 30일 이상 노랑, 90일 이상 빨강`;
+
+    document.getElementById('board').innerHTML = stages.map((st, i) => {
+        const list = cards.filter(d => d.stage === st)
+            .sort((a, b) => (b.last_activity || '').localeCompare(a.last_activity || ''));
+        const body = list.length ? list.map(d => {
+            const rt = relTime(d.last_activity);
+            const cls = !rt ? 'stale' : rt.days >= 90 ? 'stale' : rt.days >= 30 ? 'warn' : '';
+            return `<div class="deal-card">
+                <a class="deal-card-name" target="_blank" rel="noopener"
+                   href="https://app.hubspot.com/contacts/${json.portal_id}/record/0-3/${encodeURIComponent(d.id)}">${escHtml(d.name || '(이름 없음)')}</a>
+                <div class="deal-card-desc ${d.description ? '' : 'empty'}" title="${escHtml(d.description || '')}">${escHtml(d.description || '거래 설명 없음')}</div>
+                <span class="deal-card-act ${cls}">최근 활동 · ${rt ? rt.text : '없음'}</span>
+            </div>`;
+        }).join('') : '<div class="board-empty">카드 없음</div>';
+        return `<div class="board-col">
+            <div class="board-col-head"><span>${i + 1}.${escHtml(st)}</span><span class="cnt">${list.length}</span></div>
+            <div class="board-col-body">${body}</div>
+        </div>`;
+    }).join('');
 }
 
 // ═══════════════════════════════════════════════════════════════

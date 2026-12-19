@@ -159,6 +159,9 @@ def _upsert_batch(
     return total_affected
 
 
+ALWAYS_FULL_SYNC = {"deals"}
+
+
 async def incremental_sync(object_type: str) -> dict[str, Any]:
     """단일 객체 유형에 대한 증분 동기화 실행.
 
@@ -187,7 +190,12 @@ async def incremental_sync(object_type: str) -> dict[str, Any]:
 
     try:
         # 1) HubSpot API 호출 (증분 또는 전체)
-        if meta.last_successful_sync_at:
+        #    딜은 건수가 적고 최근 활동일(notes_last_updated) 같은 계산 속성이
+        #    수정 시각과 무관하게 바뀔 수 있어 매번 전체 동기화
+        if object_type in ALWAYS_FULL_SYNC:
+            logger.info("[%s] Full sync (always)", object_type)
+            records = await client.get_all_objects(object_type)
+        elif meta.last_successful_sync_at:
             logger.info(
                 "[%s] Incremental sync since %s",
                 object_type, meta.last_successful_sync_at.isoformat(),

@@ -183,6 +183,7 @@ from app.api.dashboard import (
     get_executive_summary, get_monthly_revenue, get_owner_performance,
     get_pipeline_funnel, get_product_revenue, get_filter_options,
     get_deal_alerts, get_owner_expected_revenue, get_weekly_new_deals,
+    get_deal_board,
 )
 from app.api.marketing import (
     marketing_summary, daily_leads, monthly_leads, mql_leads, channel_leads,
@@ -203,6 +204,7 @@ try:
         "/api/dashboard/product-revenue": get_product_revenue(year=None, db=db),
         "/api/dashboard/deal-alerts": get_deal_alerts(alert_type=None, db=db),
         "/api/dashboard/weekly-new-deals": get_weekly_new_deals(db=db),
+        "/api/dashboard/deal-board": get_deal_board(db=db),
         "/api/dashboard/owner-expected-revenue": get_owner_expected_revenue(owner=None, year=None, db=db),
         "/api/dashboard/marketing/summary": marketing_summary(db=db),
         "/api/dashboard/marketing/daily-leads": daily_leads(year_month=None, source=None, db=db),
@@ -267,6 +269,8 @@ with open(html_path, "r", encoding="utf-8") as f:
 
 # JSON 데이터 직렬화
 data_json = json.dumps(api_data, ensure_ascii=False, default=str)
+# HubSpot 텍스트에 '</script>' 등이 있으면 인라인 <script>가 끊기므로 '</'를 이스케이프
+data_json = data_json.replace("</", "<\\/").replace("<!--", "<\\!--")
 
 # fetch() 오버라이드 스크립트를 <script> 태그 앞에 삽입
 fetch_override = f"""

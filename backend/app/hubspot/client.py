@@ -28,6 +28,7 @@ PROPERTIES_MAP: dict[str, list[str]] = {
         "hs_projected_amount", "hs_acv", "hs_arr", "hs_mrr", "hs_tcv",
         "panmae_jepum_yuhyeong", "gwansim_seobiseujepum",
         "lideu_chulcheoyuib_gyeonglo", "baesong_yuhyeong", "baesong_sangpum",
+        "description", "notes_last_updated",
     ],
     "contacts": [
         "firstname", "lastname", "email", "phone", "company", "jobtitle",
