@@ -28,6 +28,13 @@ REQUIRED_SHEETS = ("대시보드", "전사통합")
 
 STORE_DIR = "sales"   # 보관 저장소 안의 폴더
 
+# 엑셀 안에서 같은 제품을 표마다 다르게 적은 이름 → 화면 표기 (사용자 결정: LOS로 통일, 2026-12-19)
+PRODUCT_ALIASES = {"RS_RooutyPlus": "LOS", "LOS_RooutyPlus": "LOS"}
+
+
+def _prod(name: str) -> str:
+    return PRODUCT_ALIASES.get(name, name)
+
 
 def _cfg(secrets, key):
     if secrets is not None:
@@ -251,14 +258,17 @@ def parse_dashboard(ws) -> dict:
         cols = []
         c = 2
         while c <= ws.max_column and _txt(ws.cell(hr, c).value):
-            cols.append((c, _txt(ws.cell(hr, c).value)))
+            cols.append((c, _prod(_txt(ws.cell(hr, c).value))))
             c += 1
-        products = [name for _, name in cols if name != "합계"]
+        products = list(dict.fromkeys(name for _, name in cols if name != "합계"))  # 별칭 통일로 겹치면 한 번만
         total_col = next((ci for ci, name in cols if name == "합계"), None)
         rows = []
         r = hr + 1
         while r <= ws.max_row and _txt(ws.cell(r, 1).value).endswith("월"):
-            vals = {name: _num(ws.cell(r, ci).value) or 0 for ci, name in cols if name != "합계"}
+            vals = {}
+            for ci, name in cols:
+                if name != "합계":
+                    vals[name] = vals.get(name, 0) + (_num(ws.cell(r, ci).value) or 0)
             total = _num(ws.cell(r, total_col).value) if total_col else None
             rows.append({"month": _txt(ws.cell(r, 1).value), "values": vals,
                          "total": total if total is not None else sum(vals.values())})
@@ -282,7 +292,7 @@ def parse_dashboard(ws) -> dict:
             a, rank = _txt(cell(r, 1)), _num(ws.cell(r, 2).value)
             if rank is None and not a:
                 break
-            product = a or product
+            product = _prod(a) if a else product
             cust = _txt(ws.cell(r, 3).value)
             if cust:
                 out["top3"].append({"product": product, "rank": int(rank or 0), "customer": cust,
@@ -302,7 +312,7 @@ def parse_dashboard(ws) -> dict:
         r = hr + 1
         while r <= ws.max_row and _txt(ws.cell(r, 1).value):
             out["new_customers"].append({"customer": _txt(ws.cell(r, 1).value),
-                                         "product": _txt(ws.cell(r, c_prod).value) if c_prod else "",
+                                         "product": _prod(_txt(ws.cell(r, c_prod).value)) if c_prod else "",
                                          "this_month": _num(ws.cell(r, c_this).value) or 0,
                                          "prev_month": _num(ws.cell(r, c_prev).value) or 0})
             r += 1

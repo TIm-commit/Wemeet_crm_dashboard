@@ -440,13 +440,14 @@
 
 <!-- Tabs -->
 <div class="tabs">
-    <button class="tab-btn active" data-tab="sales" onclick="switchTab('sales')">Sales</button>
-    <button class="tab-btn" data-tab="marketing" onclick="switchTab('marketing')">Marketing</button>
+    <!-- 순서: 매출현황 - Sales - 카드현황 - Marketing - MQL 근거 (2026-12-19 사용자 지정) -->
     <button class="tab-btn" data-tab="revenue" onclick="switchTab('revenue')">매출현황</button>
+    <button class="tab-btn active" data-tab="sales" onclick="switchTab('sales')">Sales</button>
+    <button class="tab-btn" data-tab="board" onclick="switchTab('board')">카드현황</button>
+    <button class="tab-btn" data-tab="marketing" onclick="switchTab('marketing')">Marketing</button>
+    <button class="tab-btn" data-tab="mqlraw" onclick="switchTab('mqlraw')">MQL 근거</button>
     <!-- Activity 탭은 현재 쓰지 않아 숨김. 다시 쓰려면 style="display:none" 제거 + streamlit_app.py 사전 조회 복구 -->
     <button class="tab-btn" data-tab="activity" onclick="switchTab('activity')" style="display:none">Activity</button>
-    <button class="tab-btn" data-tab="board" onclick="switchTab('board')">카드현황</button>
-    <button class="tab-btn" data-tab="mqlraw" onclick="switchTab('mqlraw')">MQL 근거</button>
 </div>
 
 <div class="container">
