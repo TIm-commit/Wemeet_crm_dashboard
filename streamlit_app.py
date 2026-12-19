@@ -302,7 +302,20 @@ def _load_sales_sheet(_secrets, _stamp):
     from app.services.sales_sheet import load_sales_sheet
     return load_sales_sheet(_secrets)
 
-from app.services.sales_sheet import save_upload, upload_stamp, UPLOAD_META
+from app.services.sales_sheet import save_upload, upload_stamp, restore_upload, store_configured, UPLOAD_META
+
+try:
+    _secrets = st.secrets
+    _ = len(_secrets)  # secrets.toml이 없으면 여기서 예외
+except Exception:
+    _secrets = None
+# 재시작으로 data/ 가 비었으면 보관 저장소(GitHub 비공개)에서 마지막 업로드 파일을 받아 온다
+try:
+    if restore_upload(_secrets):
+        _load_sales_sheet.clear()
+except Exception as e:
+    st.warning(f"매출현황 엑셀 보관본을 받아 오지 못했습니다: {e}")
+_persist = store_configured(_secrets)
 
 with st.expander("📤 매출현황 엑셀 업로드 (매출현황 탭에 표시)", expanded=upload_stamp() is None):
     if os.path.exists(UPLOAD_META):
@@ -314,27 +327,27 @@ with st.expander("📤 매출현황 엑셀 업로드 (매출현황 탭에 표시
         except Exception:
             pass
     st.caption("'대시보드'·'전사통합' 시트가 있는 매출현황 엑셀(.xlsx)을 올리면 모든 사용자에게 반영됩니다. "
-               "앱이 재시작되면 파일이 지워지니 그때는 다시 올려 주세요.")
+               + ("올린 파일은 보관 저장소에도 저장돼 앱이 재시작돼도 유지됩니다." if _persist
+                  else "앱이 재시작되면 파일이 지워지니 그때는 다시 올려 주세요."))
     _up = st.file_uploader("매출현황 엑셀", type=["xlsx"], label_visibility="collapsed", key="sales_xlsx")
     if _up is not None:
         _uid = getattr(_up, "file_id", None) or f"{_up.name}:{_up.size}"
         if st.session_state.get("_sales_saved") != _uid:
             try:
-                save_upload(_up.getvalue(), _up.name, st.session_state.user["name"])
+                _saved = save_upload(_up.getvalue(), _up.name, st.session_state.user["name"], _secrets)
                 st.session_state["_sales_saved"] = _uid
                 _load_sales_sheet.clear()
-                st.success(f"{_up.name} 반영 완료. 매출현황 탭에서 확인하세요.")
-            except Exception as e:
+                st.success(f"{_up.name} 반영 완료" + (" (보관 저장소에도 저장)" if _saved else "") + ". 매출현황 탭에서 확인하세요.")
+            except ValueError as e:
                 st.error(f"업로드 실패: {e}")
+            except Exception as e:
+                st.session_state["_sales_saved"] = _uid
+                _load_sales_sheet.clear()
+                st.warning(str(e))
 
 if sync_clicked:
     _load_sales_sheet.clear()
 try:
-    try:
-        _secrets = st.secrets
-        _ = len(_secrets)  # secrets.toml이 없으면 여기서 예외
-    except Exception:
-        _secrets = None
     api_data["/api/dashboard/sales-sheet"] = _load_sales_sheet(_secrets, upload_stamp())
 except Exception as e:
     api_data["/api/dashboard/sales-sheet"] = {"error": str(e)}

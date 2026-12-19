@@ -5,7 +5,10 @@
     1) SALES_XLSX_PATH (로컬 테스트용 파일 경로)
     2) Drive 서비스 계정: SALES_XLSX_FILE_ID + [gdrive_service_account] (또는 GDRIVE_SERVICE_ACCOUNT_JSON)
     3) 매출현황 탭에서 업로드한 파일: data/sales_upload.xlsx (+ 업로드 정보 data/sales_upload.json)
-       Streamlit Cloud가 재시작되면 data/ 가 비워지므로 다시 올려야 한다.
+       Streamlit Cloud가 재시작되면 data/ 가 비워진다. 그래서 보관용 GitHub 비공개 저장소가 설정돼 있으면
+       업로드할 때 거기에도 저장하고, data/ 에 파일이 없을 때 거기서 다시 받아 온다.
+         SALES_STORE_GITHUB_REPO   예: "TIm-commit/wemeet-dashboard-data" (반드시 비공개 저장소)
+         SALES_STORE_GITHUB_TOKEN  그 저장소에만 Contents 읽기·쓰기 권한이 있는 fine-grained 토큰
 - 셀 좌표 대신 '월', '제품', '고객사', '구분' 같은 머리글 글자로 위치를 찾아, 행이 조금 밀려도 읽히게 한다.
 """
 from __future__ import annotations
@@ -23,8 +26,73 @@ UPLOAD_META = os.path.join("data", "sales_upload.json")
 REQUIRED_SHEETS = ("대시보드", "전사통합")
 
 
-def save_upload(data: bytes, filename: str, uploaded_by: str) -> None:
-    """업로드한 엑셀을 검사한 뒤 저장한다. 필요한 시트가 없으면 ValueError."""
+STORE_DIR = "sales"   # 보관 저장소 안의 폴더
+
+
+def _cfg(secrets, key):
+    if secrets is not None:
+        try:
+            v = secrets.get(key)
+            if v:
+                return str(v)
+        except Exception:
+            pass
+    return os.environ.get(key)
+
+
+def _store(secrets):
+    repo, token = _cfg(secrets, "SALES_STORE_GITHUB_REPO"), _cfg(secrets, "SALES_STORE_GITHUB_TOKEN")
+    return (repo, token) if repo and token else None
+
+
+def _gh(token):
+    import httpx
+    return httpx.Client(base_url="https://api.github.com", timeout=60, headers={
+        "Authorization": f"Bearer {token}", "X-GitHub-Api-Version": "2022-11-28",
+        "Accept": "application/vnd.github+json"})
+
+
+def _gh_put(client, repo, path, content: bytes, message):
+    import base64
+    url = f"/repos/{repo}/contents/{path}"
+    cur = client.get(url)
+    body = {"message": message, "content": base64.b64encode(content).decode()}
+    if cur.status_code == 200:
+        body["sha"] = cur.json()["sha"]
+    elif cur.status_code != 404:
+        cur.raise_for_status()
+    client.put(url, json=body).raise_for_status()
+
+
+def store_configured(secrets) -> bool:
+    return _store(secrets) is not None
+
+
+def restore_upload(secrets) -> bool:
+    """data/ 에 업로드 파일이 없으면 보관 저장소에서 받아 온다. 받아 왔으면 True."""
+    st_cfg = _store(secrets)
+    if not st_cfg or os.path.exists(UPLOAD_PATH):
+        return False
+    repo, token = st_cfg
+    with _gh(token) as c:
+        raw = {"Accept": "application/vnd.github.raw+json"}
+        x = c.get(f"/repos/{repo}/contents/{STORE_DIR}/sales_upload.xlsx", headers=raw)
+        if x.status_code == 404:
+            return False
+        x.raise_for_status()
+        m = c.get(f"/repos/{repo}/contents/{STORE_DIR}/sales_upload.json", headers=raw)
+    os.makedirs(os.path.dirname(UPLOAD_PATH), exist_ok=True)
+    with open(UPLOAD_PATH, "wb") as f:
+        f.write(x.content)
+    if m.status_code == 200:
+        with open(UPLOAD_META, "wb") as f:
+            f.write(m.content)
+    return True
+
+
+def save_upload(data: bytes, filename: str, uploaded_by: str, secrets=None) -> bool:
+    """업로드한 엑셀을 검사한 뒤 저장한다. 필요한 시트가 없으면 ValueError.
+    보관 저장소가 설정돼 있으면 거기에도 저장하고 True를 돌려준다 (실패하면 RuntimeError, 로컬 저장은 유지)."""
     try:
         wb = _open_workbook(data)
     except Exception:
@@ -35,9 +103,24 @@ def save_upload(data: bytes, filename: str, uploaded_by: str) -> None:
     os.makedirs(os.path.dirname(UPLOAD_PATH), exist_ok=True)
     with open(UPLOAD_PATH, "wb") as f:
         f.write(data)
-    with open(UPLOAD_META, "w", encoding="utf-8") as f:
-        json.dump({"name": filename, "uploaded_by": uploaded_by,
-                   "uploaded_at": datetime.now(timezone.utc).isoformat()}, f, ensure_ascii=False)
+    meta = {"name": filename, "uploaded_by": uploaded_by,
+            "uploaded_at": datetime.now(timezone.utc).isoformat()}
+    meta_bytes = json.dumps(meta, ensure_ascii=False).encode("utf-8")
+    with open(UPLOAD_META, "wb") as f:
+        f.write(meta_bytes)
+
+    st_cfg = _store(secrets)
+    if not st_cfg:
+        return False
+    repo, token = st_cfg
+    try:
+        with _gh(token) as c:
+            msg = f"매출현황 엑셀 업로드: {filename} ({uploaded_by})"
+            _gh_put(c, repo, f"{STORE_DIR}/sales_upload.xlsx", data, msg)
+            _gh_put(c, repo, f"{STORE_DIR}/sales_upload.json", meta_bytes, msg)
+    except Exception as e:
+        raise RuntimeError(f"화면에는 반영했지만 보관 저장소 저장에 실패했습니다 (재시작하면 사라짐): {e}")
+    return True
 
 
 def upload_stamp() -> float | None:
