@@ -81,7 +81,7 @@ from app.db.base import Base
 from app.db.session import engine, SessionLocal
 Base.metadata.create_all(bind=engine)
 
-from app.sync.engine import incremental_sync, sync_deal_contact_associations
+from app.sync.engine import incremental_sync, sync_deal_contact_associations, sync_deal_stage_history
 from app.services.transform import run_full_transform
 from app.auth import verify_password
 from app.models.raw import RawDeal
@@ -141,6 +141,11 @@ def run_sync():
             loop.run_until_complete(sync_deal_contact_associations())
         except Exception as e:
             st.warning(f"딜-연락처 연결: {str(e)[:150]}")
+        progress.progress(0.88, text="딜 단계 이동 이력 동기화 중...")
+        try:
+            loop.run_until_complete(sync_deal_stage_history())
+        except Exception as e:
+            st.warning(f"딜 단계 이력: {str(e)[:150]}")
         progress.progress(0.9, text="데이터 변환 중...")
         run_full_transform()
         progress.progress(1.0, text="완료!")
@@ -152,10 +157,11 @@ def run_sync():
 db = SessionLocal()
 raw_count = db.query(RawDeal).count()
 from app.models.sync_metadata import SyncMetadata
+# 연결 정보·단계 이력처럼 나중에 추가된 동기화 항목이 한 번도 실행되지 않았으면 자동 동기화
 _link_synced = db.query(SyncMetadata).filter(
-    SyncMetadata.object_type == "deal_contacts",
+    SyncMetadata.object_type.in_(["deal_contacts", "deal_stage_history"]),
     SyncMetadata.last_successful_sync_at.isnot(None),
-).first() is not None
+).count() >= 2
 db.close()
 
 token = os.environ.get("HUBSPOT_ACCESS_TOKEN", "")
@@ -184,7 +190,7 @@ if sync_clicked or raw_count == 0 or _auto_link:
     if raw_count == 0:
         st.info("📡 첫 접속입니다. HubSpot에서 데이터를 가져옵니다...")
     elif _auto_link and not sync_clicked:
-        st.info("📡 딜카드-연락처 연결 정보를 처음 가져옵니다...")
+        st.info("📡 새로 추가된 HubSpot 정보(딜 연결·단계 이력)를 처음 가져옵니다...")
     run_sync()
     st.rerun()
 

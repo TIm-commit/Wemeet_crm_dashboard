@@ -28,8 +28,9 @@ async def sync_and_transform(object_type: str):
 
         # 딜 동기화 때마다 딜카드 ↔ 연락처 연결 갱신 (SQL 전환 기준)
         if object_type == "deals":
-            from app.sync.engine import sync_deal_contact_associations
+            from app.sync.engine import sync_deal_contact_associations, sync_deal_stage_history
             await sync_deal_contact_associations()
+            await sync_deal_stage_history()
             fetched = max(fetched, 1)  # 연결 변경 반영 위해 Transform 실행
 
         # 새 데이터가 있을 때만 Transform 실행 (불필요한 연산 방지)

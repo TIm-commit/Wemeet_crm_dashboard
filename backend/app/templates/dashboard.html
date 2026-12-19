@@ -239,6 +239,22 @@
         .deal-card-act.warn { color: #fbbf24; border-color: #78350f; }
         .deal-card-act.stale { color: #f87171; border-color: #7f1d1d; }
         .board-empty { color: var(--text-muted); font-size: 13px; text-align: center; padding: 16px 0; }
+        .moves-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+        .moves-head h3 { margin: 0 8px 0 0; }
+        .moves-wrap { max-height: 520px; overflow-y: auto; }
+        #board-moves thead th {
+            position: sticky; top: 0; z-index: 2;
+            background: var(--surface); box-shadow: inset 0 -1px 0 var(--border);
+        }
+        #board-moves td { vertical-align: top; }
+        #board-moves td.nowrap { white-space: nowrap; }
+        .move-stage { white-space: nowrap; }
+        .move-stage .arrow { color: var(--text-muted); margin: 0 6px; }
+        .move-to { font-weight: 700; }
+        .move-to.pending { color: #fbbf24; }
+        .move-to.lost { color: #f87171; }
+        .move-to.won { color: #34d399; }
+        .move-reason { font-size: 13px; line-height: 1.5; min-width: 240px; }
 
         /* ── Drill-down Panel ── */
         .drilldown {
@@ -735,6 +751,29 @@
     <div class="board-owners" id="board-owners"></div>
     <div id="board-summary" style="font-size:13px; color:var(--text-muted); margin-bottom:12px"></div>
     <div class="board" id="board"></div>
+
+    <div class="table-card" style="margin-top:20px">
+        <div class="moves-head">
+            <h3 id="moves-title">최근 30일 단계 이동</h3>
+            <button class="mql-filter-btn active" data-scope="owner" id="moves-scope-owner">선택 담당자</button>
+            <button class="mql-filter-btn" data-scope="all" id="moves-scope-all">전체 담당자</button>
+            <span id="moves-count" style="font-size:13px; color:var(--text-muted)"></span>
+        </div>
+        <div class="moves-wrap">
+            <table id="board-moves">
+                <thead>
+                    <tr>
+                        <th>이동일</th>
+                        <th>담당자</th>
+                        <th>카드명</th>
+                        <th>단계 이동</th>
+                        <th>사유</th>
+                    </tr>
+                </thead>
+                <tbody id="board-moves-body"></tbody>
+            </table>
+        </div>
+    </div>
 </div>
 
 </div><!-- /container -->
@@ -1414,7 +1453,7 @@ function switchTab(tab) {
 // 카드현황 Tab - 담당자별 딜 카드 (AE Deal Pipeline)
 // ═══════════════════════════════════════════════════════════════
 
-let boardState = { json: null, owner: null };
+let boardState = { json: null, owner: null, moveScope: 'owner' };
 
 // 최근 활동일 → 'N일 전' / 'N달 전' (HubSpot 표기와 같은 방식)
 function relTime(iso) {
@@ -1445,7 +1484,36 @@ async function loadDealBoard() {
         `${escHtml(o)}<span class="cnt">${counts[o] || 0}</span></button>`).join('');
     document.querySelectorAll('.board-owner-btn').forEach(b =>
         b.addEventListener('click', () => { boardState.owner = b.dataset.owner; loadDealBoard(); }));
+    document.querySelectorAll('[data-scope]').forEach(b => {
+        b.onclick = () => { boardState.moveScope = b.dataset.scope; renderStageMoves(); };
+    });
     renderDealBoard();
+    renderStageMoves();
+}
+
+// 최근 30일 딜 단계 이동 이력 (Pending 이동은 보류 사유 표시)
+function renderStageMoves() {
+    const json = boardState.json;
+    const all = json.moves || [];
+    const scope = boardState.moveScope;
+    const list = scope === 'all' ? all : all.filter(m => m.owner === boardState.owner);
+    document.querySelectorAll('[data-scope]').forEach(b => b.classList.toggle('active', b.dataset.scope === scope));
+    document.getElementById('moves-title').textContent = `최근 ${json.move_days || 30}일 단계 이동`;
+    document.getElementById('moves-count').textContent =
+        `${scope === 'all' ? '전체 담당자' : boardState.owner} · ${list.length}건`;
+    const toCls = s => s === 'Pending' ? 'pending' : s === 'Lost' ? 'lost' : s === 'Closed Won' ? 'won' : '';
+    document.getElementById('board-moves-body').innerHTML = list.length ? list.map(m => {
+        const d = new Date(m.at);
+        const date = isNaN(d) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        return `<tr>
+            <td class="nowrap">${date}</td>
+            <td class="nowrap">${escHtml(m.owner || '')}</td>
+            <td><a class="mql-leads-link" target="_blank" rel="noopener"
+                   href="https://app.hubspot.com/contacts/${json.portal_id}/record/0-3/${encodeURIComponent(m.id)}">${escHtml(m.name || '(이름 없음)')}</a></td>
+            <td class="move-stage">${m.from ? escHtml(m.from) : '<span style="color:var(--text-muted)">신규 생성</span>'}<span class="arrow">→</span><span class="move-to ${toCls(m.to)}">${escHtml(m.to)}</span></td>
+            <td class="move-reason">${m.reason ? escHtml(m.reason) : (m.to === 'Pending' ? '<span style="color:var(--text-muted)">보류 사유 미입력</span>' : '')}</td>
+        </tr>`;
+    }).join('') : `<tr><td colspan="5" style="text-align:center; color:var(--text-muted)">최근 ${json.move_days || 30}일 동안 단계 이동이 없습니다</td></tr>`;
 }
 
 function renderDealBoard() {

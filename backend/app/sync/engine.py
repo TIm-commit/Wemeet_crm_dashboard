@@ -11,7 +11,7 @@ from __future__ import annotations
 """
 
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import json
@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import SessionLocal
 from app.hubspot.client import HubSpotClient
-from app.models.raw import RAW_MODEL_MAP, RawDeal, RawDealContact
+from app.models.raw import RAW_MODEL_MAP, RawDeal, RawDealContact, RawDealStageHistory
 from app.models.sync_metadata import SyncMetadata
 
 logger = logging.getLogger(__name__)
@@ -310,6 +310,61 @@ async def sync_deal_contact_associations() -> dict[str, Any]:
         meta.last_error = str(e)[:2000]
         db.commit()
         logger.exception("[deal_contacts] 연결 동기화 실패: %s", e)
+        raise
+    finally:
+        db.close()
+
+
+STAGE_HISTORY_DAYS = 45  # 이 기간 안에 수정된 딜만 단계 이력을 받는다 (화면은 최근 30일 표시)
+
+
+async def sync_deal_stage_history() -> dict[str, Any]:
+    """최근 수정된 딜의 단계 변경 이력을 HubSpot에서 받아 raw_deal_stage_history를 교체."""
+    db = SessionLocal()
+    meta = _get_or_create_metadata(db, "deal_stage_history")
+    started = datetime.now(timezone.utc)
+    cutoff = started - timedelta(days=STAGE_HISTORY_DAYS)
+    try:
+        deal_ids = []
+        for deal_id, modified in (
+            db.query(RawDeal.hs_object_id, RawDeal.hs_lastmodifieddate)
+            .filter(RawDeal.is_archived == False)  # noqa: E712
+            .all()
+        ):
+            if modified is None:
+                continue
+            if modified.tzinfo is None:
+                modified = modified.replace(tzinfo=timezone.utc)
+            if modified >= cutoff:
+                deal_ids.append(deal_id)
+        rows = await HubSpotClient().get_deal_stage_history(deal_ids)
+
+        db.query(RawDealStageHistory).delete()
+        db.bulk_insert_mappings(
+            RawDealStageHistory,
+            [
+                {
+                    "deal_id": d,
+                    "stage_code": code,
+                    "changed_at": datetime.fromisoformat(ts.replace("Z", "+00:00")),
+                    "synced_at": started,
+                }
+                for d, code, ts in set(rows)
+            ],
+        )
+        meta.status = "idle"
+        meta.last_successful_sync_at = started
+        meta.last_sync_count = len(set(rows))
+        meta.last_error = None
+        db.commit()
+        return {"object_type": "deal_stage_history", "deals": len(deal_ids), "rows": len(set(rows))}
+    except Exception as e:
+        db.rollback()
+        meta = _get_or_create_metadata(db, "deal_stage_history")
+        meta.status = "failed"
+        meta.last_error = str(e)[:2000]
+        db.commit()
+        logger.exception("[deal_stage_history] 단계 이력 동기화 실패: %s", e)
         raise
     finally:
         db.close()

@@ -212,3 +212,18 @@ RAW_MODEL_MAP = {
     "meetings": RawMeeting,
     "calls": RawCall,
 }
+
+
+class RawDealStageHistory(Base):
+    """Raw Layer - 딜 단계(dealstage) 변경 이력 (HubSpot propertiesWithHistory).
+
+    동기화 때마다 최근 수정된 딜의 이력을 새로 받아 교체한다. 카드현황 탭의 '최근 단계 이동' 표시용.
+    """
+
+    __tablename__ = "raw_deal_stage_history"
+
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
+    deal_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    stage_code: Mapped[str] = mapped_column(String(100))
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

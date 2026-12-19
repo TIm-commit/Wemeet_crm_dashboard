@@ -2,15 +2,15 @@ from __future__ import annotations
 
 """대시보드 API 엔드포인트 - Mart 데이터를 JSON으로 반환."""
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.lookups import HUBSPOT_PORTAL_ID, TEAM_OWNERS
+from app.lookups import DEALSTAGE_MAP, HUBSPOT_PORTAL_ID, TEAM_OWNERS
 from app.models.mart import MartMonthlyRevenue, MartOwnerPotentialRevenue
-from app.models.raw import RawDeal
+from app.models.raw import RawDeal, RawDealStageHistory
 from app.models.staging import StgDeal
 from app.models.sync_metadata import SyncMetadata
 
@@ -690,5 +690,69 @@ def get_deal_board(db: Session = Depends(get_db)):
         "stages": BOARD_STAGES,
         "portal_id": HUBSPOT_PORTAL_ID,
         "data": cards,
+        "moves": _recent_stage_moves(db, deals, props),
+        "move_days": MOVE_DAYS,
     }
+
+
+MOVE_DAYS = 30
+PENDING_REASON_PROP = "a355cbd87e4dce5992bc55097a88d7f5ba223757"
+PENDING_NOTE_PROP = "cf6c6d40f76b4fe443adeb474be4825b798f871a39"
+PENDING_REASON_LABELS = {
+    "188": "예산 부족 / 미확보",
+    "189": "도입 일정 연기",
+    "190": "도입 우선 순위 하락",
+    "191": "고객 요청으로 보류",
+    "192": "담당자 지속 무응답",
+}
+
+
+def _utc(dt: datetime) -> datetime:
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
+
+
+def _recent_stage_moves(db: Session, deals: list, props: dict) -> list[dict]:
+    """최근 MOVE_DAYS일 안의 딜 단계 이동 (이전 단계 → 새 단계). Pending 이동에는 보류 사유를 붙인다."""
+    by_id = {d.hs_object_id: d for d in deals}
+    if not by_id:
+        return []
+    history: dict[int, list] = {}
+    for h in (
+        db.query(RawDealStageHistory)
+        .filter(RawDealStageHistory.deal_id.in_(list(by_id)))
+        .all()
+    ):
+        history.setdefault(h.deal_id, []).append(h)
+    cutoff = datetime.now(timezone.utc) - timedelta(days=MOVE_DAYS)
+    moves = []
+    for deal_id, rows in history.items():
+        rows.sort(key=lambda r: _utc(r.changed_at))
+        d = by_id[deal_id]
+        p = props.get(deal_id, {})
+        for i, r in enumerate(rows):
+            at = _utc(r.changed_at)
+            if at < cutoff:
+                continue
+            to_stage = DEALSTAGE_MAP.get(r.stage_code, r.stage_code)
+            from_stage = DEALSTAGE_MAP.get(rows[i - 1].stage_code, rows[i - 1].stage_code) if i > 0 else None
+            if from_stage == to_stage:
+                continue  # 파이프라인만 바뀐 경우 등 같은 단계 이름
+            reason = None
+            if to_stage == "Pending":
+                parts = [
+                    PENDING_REASON_LABELS.get(str(p.get(PENDING_REASON_PROP) or ""), p.get(PENDING_REASON_PROP)),
+                    (p.get(PENDING_NOTE_PROP) or "").strip() or None,
+                ]
+                reason = " - ".join(x for x in parts if x) or None
+            moves.append({
+                "id": str(deal_id),
+                "name": d.dealname,
+                "owner": d.owner_name,
+                "from": from_stage,
+                "to": to_stage,
+                "at": at.isoformat(),
+                "reason": reason,
+            })
+    moves.sort(key=lambda m: m["at"], reverse=True)
+    return moves
 

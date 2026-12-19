@@ -29,6 +29,9 @@ PROPERTIES_MAP: dict[str, list[str]] = {
         "panmae_jepum_yuhyeong", "gwansim_seobiseujepum",
         "lideu_chulcheoyuib_gyeonglo", "baesong_yuhyeong", "baesong_sangpum",
         "description", "notes_last_updated",
+        # 보류 사유(선택 목록)와 보류 사유(특이사항)
+        "a355cbd87e4dce5992bc55097a88d7f5ba223757",
+        "cf6c6d40f76b4fe443adeb474be4825b798f871a39",
     ],
     "contacts": [
         "firstname", "lastname", "email", "phone", "company", "jobtitle",
@@ -220,3 +223,24 @@ class HubSpotClient:
                         pairs.append((deal_id, int(t["toObjectId"])))
                 logger.info("[deal_contacts] batch %d-%d: 누적 연결 %d건", i, i + len(chunk), len(pairs))
         return pairs
+
+    async def get_deal_stage_history(self, deal_ids: list[int]) -> list[tuple[int, str, str]]:
+        """딜 ID 목록 → (deal_id, dealstage 코드, 변경 시각 ISO) 이력. 이력 포함 batch read는 50건 단위."""
+        url = f"{self.base_url}/crm/v3/objects/deals/batch/read"
+        rows: list[tuple[int, str, str]] = []
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            for i in range(0, len(deal_ids), 50):
+                chunk = deal_ids[i:i + 50]
+                body = {
+                    "properties": ["dealstage"],
+                    "propertiesWithHistory": ["dealstage"],
+                    "inputs": [{"id": str(d)} for d in chunk],
+                }
+                data = await self._request_with_retry(client, "POST", url, json=body)
+                for r in data.get("results", []):
+                    deal_id = int(r["id"])
+                    for h in (r.get("propertiesWithHistory") or {}).get("dealstage", []):
+                        if h.get("value") and h.get("timestamp"):
+                            rows.append((deal_id, str(h["value"]), h["timestamp"]))
+            logger.info("[deal_stage_history] 딜 %d건, 이력 %d건", len(deal_ids), len(rows))
+        return rows
