@@ -206,14 +206,22 @@ def parse_dashboard(ws) -> dict:
                                     "amount": _num(ws.cell(r, 4).value) or 0})
             r += 1
 
-    # 4. 당월 신규 고객사: A열 '고객사' 머리글 아래, A열이 빌 때까지
+    # 4. 당월 신규 고객사: A열 '고객사' 머리글 아래, A열이 빌 때까지.
+    #    머리글 행에서 '이번달…'·'전월…'·'제품' 열을 글자로 찾는다 (없으면 B·C열, 제품은 생략).
     hit = _find(ws, "고객사", col=1, start=(hit[0] + 1) if hit else 1)
     if hit:
-        r = hit[0] + 1
+        hr = hit[0]
+        heads = {c: _txt(ws.cell(hr, c).value).replace(" ", "") for c in range(2, min(ws.max_column, 12) + 1)}
+        col_of = lambda pred, default: next((c for c, h in heads.items() if pred(h)), default)  # noqa: E731
+        c_this = col_of(lambda h: h.startswith("이번"), 2)
+        c_prev = col_of(lambda h: h.startswith("전월"), 3)
+        c_prod = col_of(lambda h: h == "제품", None)
+        r = hr + 1
         while r <= ws.max_row and _txt(ws.cell(r, 1).value):
             out["new_customers"].append({"customer": _txt(ws.cell(r, 1).value),
-                                         "this_month": _num(ws.cell(r, 2).value) or 0,
-                                         "prev_month": _num(ws.cell(r, 3).value) or 0})
+                                         "product": _txt(ws.cell(r, c_prod).value) if c_prod else "",
+                                         "this_month": _num(ws.cell(r, c_this).value) or 0,
+                                         "prev_month": _num(ws.cell(r, c_prev).value) or 0})
             r += 1
     return out
 

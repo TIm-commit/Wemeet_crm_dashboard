@@ -854,7 +854,7 @@
             </div>
             <div class="chart-card">
                 <h3>당월 신규 고객사</h3>
-                <table class="rev-table" id="rev-new-table"></table>
+                <div class="rev-wrap"><table class="rev-table" id="rev-new-table"></table></div>
             </div>
         </div>
 
@@ -1832,10 +1832,16 @@ function renderRevDashboard(d, company) {
     document.getElementById('rev-top3-table').innerHTML = t + '</tbody>';
 
     // 당월 신규 고객사
-    let n = '<thead><tr><th class="l">고객사</th><th>이번 달 매출</th><th>전월 매출</th></tr></thead><tbody>';
-    if (!nc.length) n += '<tr><td colspan="3" class="muted" style="text-align:center">신규 고객사 없음</td></tr>';
+    // 엑셀에 '제품' 열이 있을 때만 제품 열 표시
+    const hasProd = nc.some(c => c.product);
+    let n = '<thead><tr><th class="l">고객사</th>' + (hasProd ? '<th class="l">제품</th>' : '') + '<th>이번 달 매출</th><th>전월 매출</th></tr></thead><tbody>';
+    if (!nc.length) n += `<tr><td colspan="${hasProd ? 4 : 3}" class="muted" style="text-align:center">신규 고객사 없음</td></tr>`;
     nc.forEach(c => {
-        n += `<tr><td class="l">${esc(c.customer)}</td><td>${won(c.this_month)}</td><td class="muted">${won(c.prev_month)}</td></tr>`;
+        const prod = c.product
+            ? `<span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${revColor(c.product)};margin-right:6px"></span>${esc(c.product)}`
+            : '<span class="muted">-</span>';
+        n += `<tr><td class="l">${esc(c.customer)}</td>` + (hasProd ? `<td class="l" style="font-weight:400">${prod}</td>` : '')
+           + `<td>${won(c.this_month)}</td><td class="muted">${won(c.prev_month)}</td></tr>`;
     });
     document.getElementById('rev-new-table').innerHTML = n + '</tbody>';
 }
