@@ -608,12 +608,12 @@
     <!-- Marketing KPIs: 1줄 = 이번 달·이번 주·전체, 2줄 = M1·M2·M3 (선택 연도) -->
     <div class="kpi-grid three">
         <div class="kpi-card green">
-            <div class="label">이번 달 리드 / MQL</div>
+            <div class="label">이번 달 리드 / MQL 연락처</div>
             <div class="value" id="kpi-mtd-leads">-</div>
             <div class="sub" id="kpi-mtd-leads-sub"></div>
         </div>
         <div class="kpi-card blue">
-            <div class="label">이번 주 인입 리드 / MQL</div>
+            <div class="label">이번 주 인입 리드 / MQL 연락처</div>
             <div class="value" id="kpi-weekly-leads">-</div>
             <div class="sub" id="kpi-weekly-leads-sub"></div>
         </div>
@@ -630,12 +630,12 @@
             <div class="sub" id="kpi-m1-sub"></div>
         </div>
         <div class="kpi-card green">
-            <div class="label">M2. 리드 → MQL 전환율</div>
+            <div class="label">M2. 리드 → MQL 전환율 (MQL 연락처)</div>
             <div class="value" id="kpi-m2">-</div>
             <div class="sub" id="kpi-m2-sub"></div>
         </div>
         <div class="kpi-card amber">
-            <div class="label">M3. MQL → SQL 전환율 (회사)</div>
+            <div class="label">M3. MQL → SQL 전환율 (MQL 회사)</div>
             <div class="value" id="kpi-mql-rate">-</div>
             <div class="sub" id="kpi-mql-rate-sub"></div>
         </div>
@@ -668,12 +668,12 @@
     <div class="charts-grid">
         <div class="chart-card">
             <h3 id="monthly-m2-title">M2. 리드 → MQL 전환율 </h3>
-            <div class="chart-note"><b>산출 근거</b> 올해 MQL 연락처 수 / 올해 신규 리드 수 (사람 기준) · MQL = '(가입요청)리드'·'(사용문의)리드' 단계 첫 진입 · MQL은 진입월, 리드는 생성월로 셈 · 전년 리드가 올해 처음 MQL이 되면 분자에 포함 · 내부 계정 제외</div>
+            <div class="chart-note"><b>산출 근거</b> MQL 연락처 수 / 올해 신규 리드 수 (사람 기준) · MQL 연락처 = '(가입요청)리드'·'(사용문의)리드' 단계 첫 진입 · MQL은 진입월, 리드는 생성월로 셈 · 전년 리드가 올해 처음 MQL이 되면 분자에 포함 · 내부 계정 제외</div>
             <div class="chart-container"><canvas id="chart-monthly-m2"></canvas></div>
         </div>
         <div class="chart-card">
             <h3 id="monthly-mql-title">M3. MQL → SQL 전환율 </h3>
-            <div class="chart-note"><b>산출 근거</b> 첫 MQL 이후 AE 파이프라인 딜이 생긴 회사 수 / 첫 MQL이 나온 회사 수 (회사 기준) · 첫 MQL월 기준 · 회사가 없는 MQL은 1명 = 1곳, 무료메일·우리 회사는 회사 없음으로 봄 · 막대 클릭 시 목록</div>
+            <div class="chart-note"><b>산출 근거</b> SQL 회사 수 / MQL 회사 수 · MQL 회사 = MQL 연락처를 회사로 묶은 것, SQL 회사 = 그중 첫 MQL 이후 AE 파이프라인 딜이 생긴 회사 · 첫 MQL월 기준 · 회사가 없는 MQL 연락처는 1명 = 1곳, 무료메일·우리 회사는 회사 없음으로 봄 · 막대 클릭 시 목록</div>
             <div id="deal-link-warning" style="display:none; color:var(--red); font-size:12px; margin:-8px 0 8px"></div>
             <div class="chart-container" style="cursor:pointer"><canvas id="chart-monthly-mql"></canvas></div>
         </div>
@@ -691,7 +691,7 @@
             </div>
         </div>
         <div id="mql-leads-summary" style="font-size:13px; color:var(--text-muted); margin-bottom:4px"></div>
-        <div style="font-size:12px; color:var(--text-muted); margin-bottom:12px">기준 · MQL 연락처: lifecycle이 MQL 이상 · 회사: 연락처의 연결 회사(없으면 회사명) · 첫 MQL월: 그 회사의 첫 MQL 연락처 생성월 · SQL: 회사 연락처 중 딜카드와 연결된 연락처가 있음</div>
+        <div style="font-size:12px; color:var(--text-muted); margin-bottom:12px">기준 · MQL 연락처: '(가입요청)리드'·'(사용문의)리드' 단계 첫 진입 · MQL 회사: MQL 연락처의 연결 회사(없으면 연결 딜의 회사, 그것도 없으면 1명 = 1곳) · 첫 MQL일: 그 회사의 가장 이른 MQL 진입일 · SQL 회사: 첫 MQL일 이후 AE 파이프라인 딜이 생긴 회사</div>
         <div id="mql-leads-scroll" style="max-height:560px; overflow:auto">
             <table>
                 <thead>
@@ -701,7 +701,7 @@
                         <th>회사</th>
                         <th>MQL 연락처</th>
                         <th>담당자</th>
-                        <th class="right">MQL 수</th>
+                        <th class="right">MQL 연락처 수</th>
                         <th class="right">딜 수</th>
                         <th>SQL 전환</th>
                         <th>딜 단계</th>
@@ -1656,9 +1656,9 @@ async function loadMarketingSummary() {
     // 리드 / MQL (MQL = '(가입요청)리드'·'(사용문의)리드' 첫 진입, M2와 같은 기준)
     const pair = (lead, mql) => `${fmt(lead || 0)}<span class="value-sub">/ <b>${fmt(mql || 0)}</b></span>`;
     document.getElementById('kpi-mtd-leads').innerHTML = pair(d.mtd_leads, d.mtd_mql);
-    document.getElementById('kpi-mtd-leads-sub').textContent = `${PERIOD.monthLabel} · 리드 / MQL`;
+    document.getElementById('kpi-mtd-leads-sub').textContent = `${PERIOD.monthLabel} · 리드 / MQL 연락처`;
     document.getElementById('kpi-weekly-leads').innerHTML = pair(d.weekly_leads, d.weekly_mql);
-    document.getElementById('kpi-weekly-leads-sub').textContent = `${PERIOD.weekLabel} · 리드 / MQL`;
+    document.getElementById('kpi-weekly-leads-sub').textContent = `${PERIOD.weekLabel} · 리드 / MQL 연락처`;
     document.getElementById('kpi-total-leads').textContent = fmt(d.total_leads);
     document.getElementById('kpi-total-leads-sub').textContent = '전체 기간 · 내부 계정 제외';
 }
@@ -1878,7 +1878,7 @@ async function loadMonthlyLeads() {
     document.getElementById('kpi-m1').textContent = fmt(json.total_leads || 0);
     document.getElementById('kpi-m1-sub').textContent = `${ky}년 생성 연락처 · 내부 계정 제외`;
     document.getElementById('kpi-m2').textContent = json.total_lead_mql_rate == null ? '-' : json.total_lead_mql_rate + '%';
-    document.getElementById('kpi-m2-sub').textContent = `${ky}년 · MQL ${fmt(json.total_mql_contacts || 0)}명 / 리드 ${fmt(json.total_leads || 0)}명`;
+    document.getElementById('kpi-m2-sub').textContent = `${ky}년 · MQL 연락처 ${fmt(json.total_mql_contacts || 0)}명 / 리드 ${fmt(json.total_leads || 0)}명`;
     document.getElementById('kpi-mql-rate').textContent = json.total_co_rate == null ? '-' : json.total_co_rate + '%';
     document.getElementById('kpi-mql-rate-sub').textContent =
         `${json.year || currentYear}년 · SQL 회사 ${fmt(json.total_co_sql || 0)} / MQL 회사 ${fmt(json.total_co_mql || 0)}`
@@ -1905,7 +1905,7 @@ async function showMqlLeads(year, monthRow) {
     const mqlSum = rows.reduce((s, d) => s + (d.mql_count || 0), 0);
     document.getElementById('mql-leads-title').textContent = `${year}년 ${month}월 첫 MQL 회사 목록`;
     document.getElementById('mql-leads-summary').innerHTML =
-        `MQL 회사 <b>${fmt(rows.length)}</b>곳 · SQL 전환 <b style="color:#a855f7">${fmt(sql)}</b>곳 · ` +
+        `MQL 회사 <b>${fmt(rows.length)}</b>곳 · SQL 회사 <b style="color:#a855f7">${fmt(sql)}</b>곳 · ` +
         `미전환 <b>${fmt(rows.length - sql)}</b>곳 · 전환율 <b style="color:#f59e0b">${rate}</b> · ` +
         `회사당 평균 MQL 연락처 <b>${rows.length ? (mqlSum / rows.length).toFixed(1) : '-'}</b>명` +
         (monthRow.co_mql !== rows.length
