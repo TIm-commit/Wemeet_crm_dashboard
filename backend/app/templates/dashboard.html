@@ -115,6 +115,10 @@
         .kpi-card.green .value { color: var(--green); }
         .kpi-card.amber .value { color: var(--amber); }
         .kpi-card.purple .value { color: var(--purple); }
+        .kpi-grid.three { grid-template-columns: repeat(3, 1fr); margin-bottom: 16px; }
+        .kpi-grid.three + .kpi-grid.three { margin-bottom: 24px; }
+        .kpi-card .value .value-sub { font-size: 20px; font-weight: 600; color: var(--text-muted); margin-left: 4px; }
+        .kpi-card .value .value-sub b { color: var(--text); font-weight: 700; }
 
         /* ── Chart Sections ── */
         .charts-grid {
@@ -372,6 +376,7 @@
         @media (max-width: 900px) {
             .charts-grid { grid-template-columns: 1fr; }
             .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+            .kpi-grid.three { grid-template-columns: 1fr; }
         }
     </style>
 </head>
@@ -600,27 +605,39 @@
 <!-- ═══════════════ MARKETING TAB ═══════════════ -->
 <div class="tab-content" id="tab-marketing">
 
-    <!-- Marketing KPIs -->
-    <div class="kpi-grid">
+    <!-- Marketing KPIs: 1줄 = 이번 달·이번 주·전체, 2줄 = M1·M2·M3 (선택 연도) -->
+    <div class="kpi-grid three">
         <div class="kpi-card green">
-            <div class="label">이번 달 리드</div>
+            <div class="label">이번 달 리드 / MQL</div>
             <div class="value" id="kpi-mtd-leads">-</div>
             <div class="sub" id="kpi-mtd-leads-sub"></div>
         </div>
         <div class="kpi-card blue">
-            <div class="label">이번 주 인입 리드</div>
+            <div class="label">이번 주 인입 리드 / MQL</div>
             <div class="value" id="kpi-weekly-leads">-</div>
             <div class="sub" id="kpi-weekly-leads-sub"></div>
-        </div>
-        <div class="kpi-card amber">
-            <div class="label">M3. MQL → SQL 전환율 (회사)</div>
-            <div class="value" id="kpi-mql-rate">-</div>
-            <div class="sub" id="kpi-mql-rate-sub"></div>
         </div>
         <div class="kpi-card purple">
             <div class="label">총 리드</div>
             <div class="value" id="kpi-total-leads">-</div>
             <div class="sub" id="kpi-total-leads-sub"></div>
+        </div>
+    </div>
+    <div class="kpi-grid three">
+        <div class="kpi-card blue">
+            <div class="label">M1. 신규 리드 수</div>
+            <div class="value" id="kpi-m1">-</div>
+            <div class="sub" id="kpi-m1-sub"></div>
+        </div>
+        <div class="kpi-card green">
+            <div class="label">M2. 리드 → MQL 전환율</div>
+            <div class="value" id="kpi-m2">-</div>
+            <div class="sub" id="kpi-m2-sub"></div>
+        </div>
+        <div class="kpi-card amber">
+            <div class="label">M3. MQL → SQL 전환율 (회사)</div>
+            <div class="value" id="kpi-mql-rate">-</div>
+            <div class="sub" id="kpi-mql-rate-sub"></div>
         </div>
     </div>
 
@@ -1636,10 +1653,14 @@ async function loadMarketingTab() {
 async function loadMarketingSummary() {
     const res = await fetch(API + '/api/dashboard/marketing/summary');
     const d = await res.json();
-    document.getElementById('kpi-mtd-leads').textContent = fmt(d.mtd_leads);
-    document.getElementById('kpi-mtd-leads-sub').textContent = PERIOD.monthLabel;
-    document.getElementById('kpi-weekly-leads').textContent = fmt(d.weekly_leads);
-    document.getElementById('kpi-weekly-leads-sub').textContent = PERIOD.weekLabel;
+    // 리드 / MQL (MQL = '(가입요청)리드'·'(사용문의)리드' 첫 진입, M2와 같은 기준)
+    const pair = (lead, mql) => `${fmt(lead || 0)}<span class="value-sub">/ <b>${fmt(mql || 0)}</b></span>`;
+    document.getElementById('kpi-mtd-leads').innerHTML = pair(d.mtd_leads, d.mtd_mql);
+    document.getElementById('kpi-mtd-leads-sub').textContent = `${PERIOD.monthLabel} · 리드 / MQL`;
+    document.getElementById('kpi-weekly-leads').innerHTML = pair(d.weekly_leads, d.weekly_mql);
+    document.getElementById('kpi-weekly-leads-sub').textContent = `${PERIOD.weekLabel} · 리드 / MQL`;
+    document.getElementById('kpi-total-leads').textContent = fmt(d.total_leads);
+    document.getElementById('kpi-total-leads-sub').textContent = '전체 기간 · 내부 계정 제외';
 }
 
 async function loadDailyLeads() {
@@ -1852,9 +1873,12 @@ async function loadMonthlyLeads() {
     }
 
     // KPI: 선택 연도 MQL 전환율
-    // 총 리드 = 선택 연도 M1 (내부 계정 제외, KST)
-    document.getElementById('kpi-total-leads').textContent = fmt(json.total_leads || 0);
-    document.getElementById('kpi-total-leads-sub').textContent = `${json.year || currentYear}년 · M1 기준 (내부 계정 제외)`;
+    // M1·M2 카드 (선택 연도)
+    const ky = json.year || currentYear;
+    document.getElementById('kpi-m1').textContent = fmt(json.total_leads || 0);
+    document.getElementById('kpi-m1-sub').textContent = `${ky}년 생성 연락처 · 내부 계정 제외`;
+    document.getElementById('kpi-m2').textContent = json.total_lead_mql_rate == null ? '-' : json.total_lead_mql_rate + '%';
+    document.getElementById('kpi-m2-sub').textContent = `${ky}년 · MQL ${fmt(json.total_mql_contacts || 0)}명 / 리드 ${fmt(json.total_leads || 0)}명`;
     document.getElementById('kpi-mql-rate').textContent = json.total_co_rate == null ? '-' : json.total_co_rate + '%';
     document.getElementById('kpi-mql-rate-sub').textContent =
         `${json.year || currentYear}년 · SQL 회사 ${fmt(json.total_co_sql || 0)} / MQL 회사 ${fmt(json.total_co_mql || 0)}`

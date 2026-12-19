@@ -51,20 +51,30 @@ def marketing_summary(db: Session = Depends(get_db)):
     if now.month == 1:  # 연초 주간은 전년 12월 말이 섞일 수 있음
         contacts += [c for c, _n, _s in _year_contacts(db, now.year - 1, 12)]
     this_year = [c for c in contacts if c.create_year_month[:4] == str(now.year)]
-    total_leads = len(this_year)
+    # 총 리드: 전체 기간 연락처 (내부 계정 제외)
+    total_leads = sum(
+        1 for (email,) in db.query(RawContact.email).filter(RawContact.is_archived == False)  # noqa: E712
+        if not _is_internal(email)
+    )
     total_mql = 0  # MQL은 M2에서 따로 계산
 
-    # 이번 달
+    # MQL: '(가입요청)리드'·'(사용문의)리드' 첫 진입일 (KST), M2와 같은 기준
+    mqls = [m["mql_at"] for m in _kpi_dataset(db, now.year)["mqls"]]
+    if now.month == 1:
+        mqls += [m["mql_at"] for m in _kpi_dataset(db, now.year - 1)["mqls"]]
     cm = now.strftime("%Y-%m")
+    cw = now.isocalendar()[:2]
+
+    # 이번 달
     mtd_leads = sum(1 for c in this_year if c.create_year_month == cm)
-    mtd_mql = 0
+    mtd_mql = sum(1 for t in mqls if t.strftime("%Y-%m") == cm)
 
     # 이번 주 (월~일, KST)
-    cw = now.isocalendar()[:2]
     weekly_leads = sum(
         1 for c in contacts
         if datetime.strptime(c.create_date_str, "%Y-%m-%d").isocalendar()[:2] == cw
     )
+    weekly_mql = sum(1 for t in mqls if t.isocalendar()[:2] == cw)
 
     # 미처리 리드
     uncontacted = db.query(MartUncontactedLead).count()
@@ -77,6 +87,7 @@ def marketing_summary(db: Session = Depends(get_db)):
         "mtd_leads": mtd_leads,
         "mtd_mql": mtd_mql,
         "weekly_leads": weekly_leads,
+        "weekly_mql": weekly_mql,
         "uncontacted_count": uncontacted,
         "urgent_count": urgent,
     }
