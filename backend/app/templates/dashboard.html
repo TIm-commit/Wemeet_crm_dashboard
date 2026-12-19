@@ -641,7 +641,7 @@
             <div class="chart-container"><canvas id="chart-channel-leads"></canvas></div>
         </div>
         <div class="chart-card">
-            <h3 id="monthly-channel-title">월별 / 채널별 리드 생성 수</h3>
+            <h3 id="monthly-channel-title">M1. 월별 / 채널별 리드 생성 수</h3>
             <div class="chart-container" id="monthly-channel-container"><canvas id="chart-monthly-channel"></canvas></div>
         </div>
     </div>
@@ -873,6 +873,35 @@ Chart.defaults.borderColor = '#334155';
 Chart.defaults.font.family = "'Segoe UI', sans-serif";
 
 // ── Stacked bar 합계 라벨 플러그인 ──
+// 꺾은선(전환율) 점 위에 'N%' 숫자 표시. yAxisID가 y1인 데이터셋에만 적용
+const rateLabelPlugin = {
+    id: 'rateLabel',
+    afterDatasetsDraw(chart) {
+        const { ctx } = chart;
+        chart.data.datasets.forEach((ds, di) => {
+            if (ds.yAxisID !== 'y1') return;
+            const meta = chart.getDatasetMeta(di);
+            if (meta.hidden) return;
+            meta.data.forEach((pt, i) => {
+                const v = ds.data[i];
+                if (v == null) return;
+                const text = v + '%';
+                ctx.save();
+                ctx.font = 'bold 11px Segoe UI';
+                const w = ctx.measureText(text).width + 8, h = 16;
+                const x = pt.x - w / 2, y = pt.y - 8 - h;
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';  // 막대 위에서도 읽히도록 어두운 배경
+                ctx.fillRect(x, y, w, h);
+                ctx.fillStyle = '#fbbf24';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(text, pt.x, y + h / 2);
+                ctx.restore();
+            });
+        });
+    }
+};
+
 const stackedTotalPlugin = {
     id: 'stackedTotal',
     afterDraw(chart) {
@@ -1702,7 +1731,7 @@ function renderMonthlyChannel(json, labels) {
         get: d => rest.reduce((s, ch) => s + ((d.channels || {})[ch] || 0), 0) });
     if (totals['(미입력)']) series.push({ label: '(미입력)', color: channelColor('(미입력)'), get: d => (d.channels || {})['(미입력)'] || 0 });
 
-    document.getElementById('monthly-channel-title').innerHTML = `월별 / 채널별 리드 생성 수 (${json.year || currentYear}년)<span class="title-total">· 연간 합계 ${fmt(data.reduce((s, d) => s + (d.lead_count || 0), 0))}건</span>`;
+    document.getElementById('monthly-channel-title').innerHTML = `M1. 월별 / 채널별 리드 생성 수 (${json.year || currentYear}년)<span class="title-total">· 연간 합계 ${fmt(data.reduce((s, d) => s + (d.lead_count || 0), 0))}건</span>`;
     if (charts.monthlyChannel) charts.monthlyChannel.destroy();
     charts.monthlyChannel = new Chart(document.getElementById('chart-monthly-channel'), {
         type: 'bar',
@@ -1788,7 +1817,10 @@ async function loadMonthlyLeads() {
 
     // M3. MQL → SQL 전환율 = SQL 딜이 생긴 회사 / 첫 MQL이 나온 회사 (첫 MQL월 기준)
     if (charts.monthlyMql) charts.monthlyMql.destroy();
+    document.getElementById('monthly-mql-title').firstChild.textContent =
+        `M3. MQL → SQL 전환율 (${json.year || currentYear}년 ${json.total_co_rate == null ? '-' : json.total_co_rate + '%'}) `;
     charts.monthlyMql = new Chart(document.getElementById('chart-monthly-mql'), {
+        plugins: [rateLabelPlugin],
         data: {
             labels,
             datasets: [
@@ -1817,7 +1849,8 @@ async function loadMonthlyLeads() {
             },
             scales: {
                 y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#1e293b' }, title: { display: true, text: '건수' } },
-                y1: { position: 'right', beginAtZero: true, suggestedMax: 100, ticks: { callback: v => v + '%' }, grid: { display: false } },
+                // 100% 점 위 숫자가 범례와 겹치지 않게 축은 120%까지, 눈금은 100%까지만
+                y1: { position: 'right', beginAtZero: true, max: 120, ticks: { stepSize: 20, callback: v => v <= 100 ? v + '%' : '' }, grid: { display: false } },
                 x: { grid: { display: false } }
             }
         }
