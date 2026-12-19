@@ -238,6 +238,7 @@
         }
         .deal-card-act.warn { color: #fbbf24; border-color: #78350f; }
         .deal-card-act.stale { color: #f87171; border-color: #7f1d1d; }
+        .title-total { color: #60a5fa; font-weight: 700; margin-left: 6px; }
         .board-empty { color: var(--text-muted); font-size: 13px; text-align: center; padding: 16px 0; }
         .moves-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
         .moves-head h3 { margin: 0 8px 0 0; }
@@ -636,7 +637,7 @@
     <!-- Channel Breakdown | 월별·채널별 리드 -->
     <div class="charts-grid">
         <div class="chart-card">
-            <h3>채널별 리드 생성 수 <span style="font-size:12px; color:var(--text-muted); font-weight:400">- HubSpot 연락처 '유입 채널' 기준</span></h3>
+            <h3>채널별 리드 생성 수<span class="title-total" id="channel-leads-total"></span> <span style="font-size:12px; color:var(--text-muted); font-weight:400">- HubSpot 연락처 '유입 채널' 기준</span></h3>
             <div class="chart-container"><canvas id="chart-channel-leads"></canvas></div>
         </div>
         <div class="chart-card">
@@ -1627,6 +1628,9 @@ async function loadDailyLeads() {
     // MQL(딜 없음) + SQL(딜카드 연결) = 생성 연락처 수
     const counts = days.map(d => byDate[d] ? byDate[d].lead_count - (byDate[d].sql_count || 0) : 0);
     const mqls = days.map(d => byDate[d] ? (byDate[d].sql_count || 0) : 0);
+    const monthTotal = days.reduce((s, d) => s + (byDate[d] ? byDate[d].lead_count : 0), 0);
+    document.getElementById('daily-leads-title').innerHTML =
+        `일자별 리드 생성 추이 (${y}년 ${m}월)<span class="title-total">· 월 합계 ${fmt(monthTotal)}건</span>`;
 
     if (charts.dailyLeads) charts.dailyLeads.destroy();
     charts.dailyLeads = new Chart(document.getElementById('chart-daily-leads'), {
@@ -1698,7 +1702,7 @@ function renderMonthlyChannel(json, labels) {
         get: d => rest.reduce((s, ch) => s + ((d.channels || {})[ch] || 0), 0) });
     if (totals['(미입력)']) series.push({ label: '(미입력)', color: channelColor('(미입력)'), get: d => (d.channels || {})['(미입력)'] || 0 });
 
-    document.getElementById('monthly-channel-title').textContent = `월별 / 채널별 리드 생성 수 (${json.year || currentYear}년)`;
+    document.getElementById('monthly-channel-title').innerHTML = `월별 / 채널별 리드 생성 수 (${json.year || currentYear}년)<span class="title-total">· 연간 합계 ${fmt(data.reduce((s, d) => s + (d.lead_count || 0), 0))}건</span>`;
     if (charts.monthlyChannel) charts.monthlyChannel.destroy();
     charts.monthlyChannel = new Chart(document.getElementById('chart-monthly-channel'), {
         type: 'bar',
@@ -1728,7 +1732,7 @@ async function loadMonthlyLeads() {
     const data = json.data || [];
     const labels = data.map(d => d.month + '월');
 
-    document.getElementById('monthly-leads-title').textContent = `월별 리드 생성 수 (${json.year || currentYear}년)`;
+    document.getElementById('monthly-leads-title').innerHTML = `월별 리드 생성 수 (${json.year || currentYear}년)<span class="title-total">· 연간 합계 ${fmt(data.reduce((s, d) => s + (d.lead_count || 0), 0))}건</span>`;
 
     if (charts.monthlyLeads) charts.monthlyLeads.destroy();
     charts.monthlyLeads = new Chart(document.getElementById('chart-monthly-leads'), {
@@ -1924,7 +1928,7 @@ function closeMqlLeads() {
 }
 
 async function loadChannelLeads() {
-    const res = await fetch(API + '/api/dashboard/marketing/channel-leads');
+    const res = await fetch(API + `/api/dashboard/marketing/channel-leads?year=${currentYear}`);
     const json = await res.json();
     const data = json.data;
 
@@ -1935,6 +1939,7 @@ async function loadChannelLeads() {
     // 옆의 월별/채널별 차트도 같은 높이로 맞춤
     document.getElementById('monthly-channel-container').style.height = h;
     const colors = data.map(d => channelColor(d.source));
+    document.getElementById('channel-leads-total').textContent = `(${currentYear}년) · 연간 합계 ${fmt(data.reduce((s, d) => s + (d.lead_count || 0), 0))}건`;
 
     if (charts.channelLeads) charts.channelLeads.destroy();
     charts.channelLeads = new Chart(canvas, {

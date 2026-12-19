@@ -331,12 +331,15 @@ def mql_leads(
 @router.get("/marketing/channel-leads")
 def channel_leads(
     year_month: str | None = Query(None),
+    year: int | None = Query(None),
     db: Session = Depends(get_db),
 ):
-    """채널별 리드 생성 수 + MQL 전환율."""
+    """채널별 리드 생성 수 + MQL 전환율. year를 주면 그해 생성 리드만."""
     q = db.query(MartDailyLeads)
     if year_month:
         q = q.filter(MartDailyLeads.year_month == year_month)
+    elif isinstance(year, int):  # 함수로 직접 부를 때 기본값(Query 객체)은 무시
+        q = q.filter(MartDailyLeads.year_month.like(f"{year}-%"))
 
     rows = q.all()
 
