@@ -239,6 +239,8 @@
         .deal-card-act.warn { color: #fbbf24; border-color: #78350f; }
         .deal-card-act.stale { color: #f87171; border-color: #7f1d1d; }
         .title-total { color: #60a5fa; font-weight: 700; margin-left: 6px; }
+        .chart-note { font-size: 12px; color: var(--text-muted); margin: -10px 0 12px; line-height: 1.5; }
+        .chart-note b { color: #fde047; font-weight: 600; margin-right: 4px; }
         .board-empty { color: var(--text-muted); font-size: 13px; text-align: center; padding: 16px 0; }
         .moves-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
         .moves-head h3 { margin: 0 8px 0 0; }
@@ -622,26 +624,25 @@
         </div>
     </div>
 
-    <!-- Leads: 일자별(현재월) | 월별 -->
+    <!-- Leads: 일자별(현재월), 월별은 M1 차트로 대체 -->
     <div class="charts-grid">
-        <div class="chart-card">
+        <div class="chart-card" style="grid-column: 1 / -1">
             <h3 id="daily-leads-title">일자별 리드 생성 추이</h3>
+            <div class="chart-note"><b>산출 근거</b> 리드 생성 수 (리드 = 연락처, 사람 기준)</div>
             <div class="chart-container"><canvas id="chart-daily-leads"></canvas></div>
-        </div>
-        <div class="chart-card">
-            <h3 id="monthly-leads-title">월별 리드 생성 수</h3>
-            <div class="chart-container"><canvas id="chart-monthly-leads"></canvas></div>
         </div>
     </div>
 
     <!-- Channel Breakdown | 월별·채널별 리드 -->
     <div class="charts-grid">
         <div class="chart-card">
-            <h3>채널별 리드 생성 수<span class="title-total" id="channel-leads-total"></span> <span style="font-size:12px; color:var(--text-muted); font-weight:400">- HubSpot 연락처 '유입 채널' 기준</span></h3>
+            <h3>채널별 리드 생성 수<span class="title-total" id="channel-leads-total"></span></h3>
+            <div class="chart-note"><b>산출 근거</b> 리드 생성 수 (리드 = 연락처, 사람 기준) · 채널은 HubSpot 연락처 '유입 채널' 기준</div>
             <div class="chart-container"><canvas id="chart-channel-leads"></canvas></div>
         </div>
         <div class="chart-card">
             <h3 id="monthly-channel-title">M1. 월별 / 채널별 리드 생성 수</h3>
+            <div class="chart-note"><b>산출 근거</b> 리드 생성 수 (리드 = 연락처, 사람 기준) · 채널은 '유입 채널' 기준</div>
             <div class="chart-container" id="monthly-channel-container"><canvas id="chart-monthly-channel"></canvas></div>
         </div>
     </div>
@@ -649,11 +650,13 @@
     <!-- KPI M2 | M3 -->
     <div class="charts-grid">
         <div class="chart-card">
-            <h3 id="monthly-m2-title">M2. 리드 → MQL 전환율 <span style="font-size:12px; color:var(--text-muted); font-weight:400">- MQL이 된 연락처 / 신규 리드, 생성월 기준</span></h3>
+            <h3 id="monthly-m2-title">M2. 리드 → MQL 전환율 </h3>
+            <div class="chart-note"><b>산출 근거</b> MQL이 된 컨택 수 / 기간 내 신규 리드 수 (사람 기준) · 연락처 생성월 기준</div>
             <div class="chart-container"><canvas id="chart-monthly-m2"></canvas></div>
         </div>
         <div class="chart-card">
-            <h3 id="monthly-mql-title">M3. MQL → SQL 전환율 <span style="font-size:12px; color:var(--text-muted); font-weight:400">- SQL 딜이 생긴 회사 / 첫 MQL이 나온 회사, 첫 MQL월 기준 · 막대 클릭 시 목록</span></h3>
+            <h3 id="monthly-mql-title">M3. MQL → SQL 전환율 </h3>
+            <div class="chart-note"><b>산출 근거</b> 첫 SQL 딜이 생긴 회사 수 / 첫 MQL이 나온 회사 수 (회사 기준) · 첫 MQL월 기준 · 막대 클릭 시 목록</div>
             <div id="deal-link-warning" style="display:none; color:var(--red); font-size:12px; margin:-8px 0 8px"></div>
             <div class="chart-container" style="cursor:pointer"><canvas id="chart-monthly-mql"></canvas></div>
         </div>
@@ -1760,29 +1763,6 @@ async function loadMonthlyLeads() {
     const json = await res.json();
     const data = json.data || [];
     const labels = data.map(d => d.month + '월');
-
-    document.getElementById('monthly-leads-title').innerHTML = `월별 리드 생성 수 (${json.year || currentYear}년)<span class="title-total">· 연간 합계 ${fmt(data.reduce((s, d) => s + (d.lead_count || 0), 0))}건</span>`;
-
-    if (charts.monthlyLeads) charts.monthlyLeads.destroy();
-    charts.monthlyLeads = new Chart(document.getElementById('chart-monthly-leads'), {
-        type: 'bar',
-        data: {
-            labels,
-            datasets: [
-                { label: 'MQL (딜 없음)', data: data.map(d => d.lead_count - d.sql_count), backgroundColor: '#22c55e', borderRadius: 4 },
-                { label: 'SQL (딜카드 연결)', data: data.map(d => d.sql_count), backgroundColor: '#a855f7', borderRadius: 4 },
-            ]
-        },
-        options: {
-            responsive: true, maintainAspectRatio: false,
-            layout: { padding: { top: 16 } },
-            plugins: { stackedTotal: { display: true, currency: false } },
-            scales: {
-                y: { stacked: true, beginAtZero: true, grace: '8%', ticks: { precision: 0 }, grid: { color: '#1e293b' } },
-                x: { stacked: true, grid: { display: false } }
-            }
-        }
-    });
 
     renderMonthlyChannel(json, labels);
 
