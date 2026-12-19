@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import SessionLocal
 from app.hubspot.client import HubSpotClient
-from app.models.raw import RAW_MODEL_MAP, RawDeal, RawDealContact, RawDealStageHistory
+from app.models.raw import RAW_MODEL_MAP, RawDeal, RawDealCompany, RawDealContact, RawDealStageHistory
 from app.models.sync_metadata import SyncMetadata
 
 logger = logging.getLogger(__name__)
@@ -163,7 +163,7 @@ ALWAYS_FULL_SYNC = {"deals"}
 
 # 새 속성을 추가했을 때 기존 레코드에도 값을 채우기 위해 한 번만 전체 동기화한다.
 # 값은 SyncMetadata object_type 표식 이름 (성공하면 기록되어 다음부터는 증분 동기화)
-PROPERTY_BACKFILL = {"contacts": "contacts_backfill_v2_associatedcompanyid"}
+PROPERTY_BACKFILL = {"contacts": "contacts_backfill_v3_mql_entry_dates"}
 
 
 async def incremental_sync(object_type: str) -> dict[str, Any]:
@@ -306,12 +306,21 @@ async def sync_deal_contact_associations() -> dict[str, Any]:
             .filter(RawDeal.is_archived == False)  # noqa: E712
             .all()
         ]
-        pairs = await HubSpotClient().get_deal_contact_associations(deal_ids)
+        client = HubSpotClient()
+        pairs = await client.get_deal_contact_associations(deal_ids)
+        company_rows = await client.get_deal_company_associations(deal_ids)
 
         db.query(RawDealContact).delete()
         db.bulk_insert_mappings(
             RawDealContact,
             [{"deal_id": d, "contact_id": c, "synced_at": started} for d, c in set(pairs)],
+        )
+        # 딜 ↔ 회사 (M3 회사 기준 판단용)
+        db.query(RawDealCompany).delete()
+        db.bulk_insert_mappings(
+            RawDealCompany,
+            [{"deal_id": d, "company_id": c, "is_primary": p, "position": o, "synced_at": started}
+             for d, c, p, o in company_rows],
         )
         meta.status = "idle"
         meta.last_successful_sync_at = started

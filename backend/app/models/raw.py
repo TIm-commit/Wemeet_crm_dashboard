@@ -205,6 +205,24 @@ class RawDealContact(Base):
     )
 
 
+class RawDealCompany(Base):
+    """Raw Layer - 딜카드 ↔ 회사 연결 (HubSpot associations v4).
+
+    M3(회사 기준 MQL → SQL) 판단용. 딜-연락처 연결과 함께 매번 전체를 새로 받아 교체한다.
+    """
+
+    __tablename__ = "raw_deal_companies"
+
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
+    deal_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    company_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    is_primary: Mapped[bool] = mapped_column(Boolean, default=False)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    synced_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
 RAW_MODEL_MAP = {
     "deals": RawDeal,
     "contacts": RawContact,

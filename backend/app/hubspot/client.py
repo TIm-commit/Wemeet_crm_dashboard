@@ -41,6 +41,9 @@ PROPERTIES_MAP: dict[str, list[str]] = {
         "recent_conversion_event_name", "num_associated_deals",
         "yuib_chaeneol",  # 유입 채널 (대시보드 채널 기준)
         "associatedcompanyid",  # 연결 회사 (M3 회사 기준 전환율)
+        # MQL 기준 (2026-12-15 확정): '(가입요청)리드'·'(사용문의)리드' 단계 진입일
+        "hs_v2_date_entered_3095955138",
+        "hs_v2_date_entered_3097725668",
     ],
     "companies": [
         "name", "domain", "industry", "phone", "city", "country",
@@ -225,6 +228,26 @@ class HubSpotClient:
                         pairs.append((deal_id, int(t["toObjectId"])))
                 logger.info("[deal_contacts] batch %d-%d: 누적 연결 %d건", i, i + len(chunk), len(pairs))
         return pairs
+
+    async def get_deal_company_associations(self, deal_ids: list[int]) -> list[tuple[int, int, bool, int]]:
+        """딜 ID 목록 → (deal_id, company_id, 대표 회사 여부, 응답 순서) 목록. associations v4 batch read."""
+        url = f"{self.base_url}/crm/v4/associations/deals/companies/batch/read"
+        rows: list[tuple[int, int, bool, int]] = []
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            for i in range(0, len(deal_ids), 1000):
+                chunk = deal_ids[i:i + 1000]
+                body = {"inputs": [{"id": str(d)} for d in chunk]}
+                data = await self._request_with_retry(client, "POST", url, json=body)
+                for r in data.get("results", []):
+                    deal_id = int(r["from"]["id"])
+                    for order, t in enumerate(r.get("to", [])):
+                        primary = any(
+                            (a.get("label") or "").lower() == "primary" or a.get("typeId") == 5
+                            for a in t.get("associationTypes", [])
+                        )
+                        rows.append((deal_id, int(t["toObjectId"]), primary, order))
+                logger.info("[deal_companies] batch %d-%d: 누적 연결 %d건", i, i + len(chunk), len(rows))
+        return rows
 
     async def get_deal_stage_history(self, deal_ids: list[int]) -> list[tuple[int, str, str]]:
         """딜 ID 목록 → (deal_id, dealstage 코드, 변경 시각 ISO) 이력. 이력 포함 batch read는 50건 단위."""

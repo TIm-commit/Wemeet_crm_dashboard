@@ -642,7 +642,7 @@
         </div>
         <div class="chart-card">
             <h3 id="monthly-channel-title">M1. 월별 / 채널별 리드 생성 수</h3>
-            <div class="chart-note"><b>산출 근거</b> 리드 생성 수 (리드 = 연락처, 사람 기준) · 채널은 '유입 채널' 기준</div>
+            <div class="chart-note"><b>산출 근거</b> 그해 생성된 연락처 수 (사람 기준, 내부 계정 @wemeetmobility.com 제외, 한국 시간) · 채널은 '유입 채널' 기준</div>
             <div class="chart-container" id="monthly-channel-container"><canvas id="chart-monthly-channel"></canvas></div>
         </div>
     </div>
@@ -651,12 +651,12 @@
     <div class="charts-grid">
         <div class="chart-card">
             <h3 id="monthly-m2-title">M2. 리드 → MQL 전환율 </h3>
-            <div class="chart-note"><b>산출 근거</b> MQL이 된 컨택 수 / 기간 내 신규 리드 수 (사람 기준) · 연락처 생성월 기준</div>
+            <div class="chart-note"><b>산출 근거</b> 올해 MQL 연락처 수 / 올해 신규 리드 수 (사람 기준) · MQL = '(가입요청)리드'·'(사용문의)리드' 단계 첫 진입 · MQL은 진입월, 리드는 생성월로 셈 · 전년 리드가 올해 처음 MQL이 되면 분자에 포함 · 내부 계정 제외</div>
             <div class="chart-container"><canvas id="chart-monthly-m2"></canvas></div>
         </div>
         <div class="chart-card">
             <h3 id="monthly-mql-title">M3. MQL → SQL 전환율 </h3>
-            <div class="chart-note"><b>산출 근거</b> 첫 SQL 딜이 생긴 회사 수 / 첫 MQL이 나온 회사 수 (회사 기준) · 첫 MQL월 기준 · 막대 클릭 시 목록</div>
+            <div class="chart-note"><b>산출 근거</b> 첫 MQL 이후 AE 파이프라인 딜이 생긴 회사 수 / 첫 MQL이 나온 회사 수 (회사 기준) · 첫 MQL월 기준 · 회사가 없는 MQL은 1명 = 1곳, 무료메일·우리 회사는 회사 없음으로 봄 · 막대 클릭 시 목록</div>
             <div id="deal-link-warning" style="display:none; color:var(--red); font-size:12px; margin:-8px 0 8px"></div>
             <div class="chart-container" style="cursor:pointer"><canvas id="chart-monthly-mql"></canvas></div>
         </div>
@@ -1670,8 +1670,8 @@ async function loadDailyLeads() {
         data: {
             labels,
             datasets: [
-                { label: 'MQL (딜 없음)', data: counts, backgroundColor: '#22c55e', borderRadius: 4 },
-                { label: 'SQL (딜카드 연결)', data: mqls, backgroundColor: '#a855f7', borderRadius: 4 },
+                { label: '리드 (딜 없음)', data: counts, backgroundColor: '#22c55e', borderRadius: 4 },
+                { label: '딜카드 연결', data: mqls, backgroundColor: '#a855f7', borderRadius: 4 },
             ]
         },
         options: {
@@ -1715,7 +1715,7 @@ function dailyCompanyLines(row) {
     const lines = list.slice(0, MAX).map(([name, e]) =>
         `${e.sql ? '★ ' : '· '}${name}${e.n > 1 ? ` (${e.n})` : ''}`);
     if (list.length > MAX) lines.push(`외 ${list.length - MAX}곳`);
-    if (list.some(([, e]) => e.sql)) lines.push('', '★ SQL (딜카드 연결)');
+    if (list.some(([, e]) => e.sql)) lines.push('', '★ 딜카드 연결');
     return lines;
 }
 
@@ -1852,7 +1852,7 @@ async function loadMonthlyLeads() {
     document.getElementById('kpi-mql-rate').textContent = json.total_co_rate == null ? '-' : json.total_co_rate + '%';
     document.getElementById('kpi-mql-rate-sub').textContent =
         `${json.year || currentYear}년 · SQL 회사 ${fmt(json.total_co_sql || 0)} / MQL 회사 ${fmt(json.total_co_mql || 0)}`
-        + (json.unknown_company_mql ? ` · 회사 미확인 MQL ${fmt(json.unknown_company_mql)}명 제외` : '');
+        + (json.m3_by_path ? ` · 가입요청 ${json.m3_by_path.signup.rate ?? '-'}% · 사용문의 ${json.m3_by_path.inquiry.rate ?? '-'}%` : '');
 }
 
 // ── 월별 MQL 전환율 근거: 클릭한 월의 MQL / SQL 리드 목록 ──
