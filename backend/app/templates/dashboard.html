@@ -386,14 +386,15 @@
 </div>
 
 <!-- Filters -->
-<div class="filters">
-    <label>연도</label>
-    <select id="filter-year"></select>
-    <label>담당자</label>
-    <select id="filter-owner"><option value="">전체</option></select>
-    <label>제품</label>
-    <select id="filter-product"><option value="">전체</option></select>
-    <button onclick="applyFilters()">적용</button>
+<!-- data-tabs: 그 필터가 실제로 적용되는 탭. 다른 탭에서는 숨김 -->
+<div class="filters" id="filters-bar" data-tabs="sales marketing">
+    <label data-tabs="sales marketing">연도</label>
+    <select id="filter-year" data-tabs="sales marketing"></select>
+    <label data-tabs="sales">담당자</label>
+    <select id="filter-owner" data-tabs="sales"><option value="">전체</option></select>
+    <label data-tabs="sales">제품</label>
+    <select id="filter-product" data-tabs="sales"><option value="">전체</option></select>
+    <button onclick="applyFilters()" data-tabs="sales marketing">적용</button>
 </div>
 
 <!-- Tabs -->
@@ -970,8 +971,11 @@ async function loadFilters() {
     });
 }
 
+let currentTab = 'sales';
+
 function applyFilters() {
     currentYear = parseInt(document.getElementById('filter-year').value) || new Date().getFullYear();
+    if (currentTab === 'marketing') { loadMarketingTab(); return; }
     loadMonthlyRevenue();
     loadOwnerPerformance();
     loadPipelineFunnel();
@@ -1475,6 +1479,11 @@ function switchTab(tab) {
     document.getElementById('tab-' + tab).classList.add('active');
     document.querySelector(`.tab-btn[data-tab="${tab}"]`).classList.add('active');
     closeDrilldown();
+    // 현재 탭에 적용되지 않는 필터(담당자·제품 등)는 숨김
+    document.querySelectorAll('#filters-bar, #filters-bar [data-tabs]').forEach(el => {
+        el.style.display = el.dataset.tabs.split(' ').includes(tab) ? '' : 'none';
+    });
+    currentTab = tab;
     if (tab === 'marketing') loadMarketingTab();
     if (tab === 'activity') loadActivityTab();
     if (tab === 'board') loadDealBoard();
