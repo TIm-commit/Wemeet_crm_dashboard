@@ -251,9 +251,15 @@
         .move-stage { white-space: nowrap; }
         .move-stage .arrow { color: var(--text-muted); margin: 0 6px; }
         .move-to { font-weight: 700; }
-        .move-to.pending { color: #fbbf24; }
-        .move-to.lost { color: #f87171; }
-        .move-to.won { color: #34d399; }
+        /* 단계별 색상: Pending·Lost는 빨강, 나머지는 단계마다 다른 색 */
+        .stg-qualified { color: #60a5fa; }
+        .stg-discovery { color: #22d3ee; }
+        .stg-appointment { color: #a78bfa; }
+        .stg-opportunity { color: #f472b6; }
+        .stg-proposal { color: #a3e635; }
+        .stg-negotiation { color: #fb923c; }
+        .stg-won { color: #34d399; }
+        .stg-bad { color: #f87171; }
         .move-reason { font-size: 13px; line-height: 1.5; min-width: 240px; }
 
         /* ── Drill-down Panel ── */
@@ -1501,7 +1507,12 @@ function renderStageMoves() {
     document.getElementById('moves-title').textContent = `최근 ${json.move_days || 30}일 단계 이동`;
     document.getElementById('moves-count').textContent =
         `${scope === 'all' ? '전체 담당자' : boardState.owner} · ${list.length}건`;
-    const toCls = s => s === 'Pending' ? 'pending' : s === 'Lost' ? 'lost' : s === 'Closed Won' ? 'won' : '';
+    const STAGE_CLS = {
+        'Qualified Lead': 'stg-qualified', 'Discovery': 'stg-discovery', 'Appointment': 'stg-appointment',
+        'Opportunity': 'stg-opportunity', 'Proposal': 'stg-proposal', 'Negotiation': 'stg-negotiation',
+        'Closed Won': 'stg-won', 'Pending': 'stg-bad', 'Lost': 'stg-bad',
+    };
+    const toCls = s => STAGE_CLS[s] || '';
     document.getElementById('board-moves-body').innerHTML = list.length ? list.map(m => {
         const d = new Date(m.at);
         const date = isNaN(d) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -1510,7 +1521,7 @@ function renderStageMoves() {
             <td class="nowrap">${escHtml(m.owner || '')}</td>
             <td><a class="mql-leads-link" target="_blank" rel="noopener"
                    href="https://app.hubspot.com/contacts/${json.portal_id}/record/0-3/${encodeURIComponent(m.id)}">${escHtml(m.name || '(이름 없음)')}</a></td>
-            <td class="move-stage">${m.from ? escHtml(m.from) : '<span style="color:var(--text-muted)">신규 생성</span>'}<span class="arrow">→</span><span class="move-to ${toCls(m.to)}">${escHtml(m.to)}</span></td>
+            <td class="move-stage">${m.from ? `<span class="${toCls(m.from)}">${escHtml(m.from)}</span>` : '<span style="color:var(--text-muted)">신규 생성</span>'}<span class="arrow">→</span><span class="move-to ${toCls(m.to)}">${escHtml(m.to)}</span></td>
             <td class="move-reason">${m.reason ? escHtml(m.reason) : (m.to === 'Pending' ? '<span style="color:var(--text-muted)">보류 사유 미입력</span>' : '')}</td>
         </tr>`;
     }).join('') : `<tr><td colspan="5" style="text-align:center; color:var(--text-muted)">최근 ${json.move_days || 30}일 동안 단계 이동이 없습니다</td></tr>`;
