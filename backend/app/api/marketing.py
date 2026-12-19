@@ -159,7 +159,7 @@ def monthly_leads(
 
     months = {
         m: {"month": m, "year_month": f"{target_year}-{m:02d}",
-            "lead_count": 0, "mql_count": 0, "sql_count": 0}
+            "lead_count": 0, "mql_count": 0, "sql_count": 0, "channels": {}}
         for m in range(1, 13)
     }
     for c, _n, is_sql in _year_contacts(db, target_year):
@@ -169,6 +169,8 @@ def monthly_leads(
         row["lead_count"] += 1
         row["mql_count"] += 1
         row["sql_count"] += int(is_sql)
+        ch = c.original_source_label or "(미입력)"  # 연락처 '유입 채널'
+        row["channels"][ch] = row["channels"].get(ch, 0) + 1
 
     data = []
     for row in months.values():

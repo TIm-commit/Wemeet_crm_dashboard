@@ -9,6 +9,7 @@ ETL 흐름:
   raw_calls     ┘→ stg_engagements → mart_owner_activity
 """
 
+import json
 import logging
 from datetime import datetime, timezone, timedelta
 
@@ -61,6 +62,21 @@ logger = logging.getLogger(__name__)
 
 
 # ─── Raw → Staging ───────────────────────────────────────────────
+
+
+CHANNEL_EMPTY_LABEL = "(미입력)"
+
+
+def _contact_channel(raw) -> str:
+    """연락처 '유입 채널' 값. raw_properties가 문자열로 이중 저장된 경우도 처리."""
+    props = raw.raw_properties
+    if isinstance(props, str):
+        try:
+            props = json.loads(props)
+        except ValueError:
+            props = {}
+    value = (props or {}).get("yuib_chaeneol")
+    return (value or "").strip() or CHANNEL_EMPTY_LABEL
 
 
 def _parse_dt(value) -> datetime | None:
@@ -304,7 +320,8 @@ def transform_contacts_to_staging(db: Session) -> int:
             lifecyclestage=raw.lifecyclestage,
             lead_status=raw.hs_lead_status,
             original_source=raw.hs_analytics_source,
-            original_source_label=SOURCE_LABEL_MAP.get(raw.hs_analytics_source or "", raw.hs_analytics_source),
+            # 채널은 HubSpot 연락처의 '유입 채널'(yuib_chaeneol) 기준
+            original_source_label=_contact_channel(raw),
             latest_source=raw.hs_latest_source,
             latest_source_label=SOURCE_LABEL_MAP.get(raw.hs_latest_source or "", raw.hs_latest_source),
             latest_source_detail=raw.hs_latest_source_data_1,

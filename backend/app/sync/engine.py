@@ -161,6 +161,10 @@ def _upsert_batch(
 
 ALWAYS_FULL_SYNC = {"deals"}
 
+# 새 속성을 추가했을 때 기존 레코드에도 값을 채우기 위해 한 번만 전체 동기화한다.
+# 값은 SyncMetadata object_type 표식 이름 (성공하면 기록되어 다음부터는 증분 동기화)
+PROPERTY_BACKFILL = {"contacts": "contacts_backfill_yuib_chaeneol"}
+
 
 async def incremental_sync(object_type: str) -> dict[str, Any]:
     """단일 객체 유형에 대한 증분 동기화 실행.
@@ -192,8 +196,16 @@ async def incremental_sync(object_type: str) -> dict[str, Any]:
         # 1) HubSpot API 호출 (증분 또는 전체)
         #    딜은 건수가 적고 최근 활동일(notes_last_updated) 같은 계산 속성이
         #    수정 시각과 무관하게 바뀔 수 있어 매번 전체 동기화
+        backfill_key = PROPERTY_BACKFILL.get(object_type)
+        need_backfill = bool(backfill_key) and db.query(SyncMetadata).filter(
+            SyncMetadata.object_type == backfill_key,
+            SyncMetadata.last_successful_sync_at.isnot(None),
+        ).first() is None
         if object_type in ALWAYS_FULL_SYNC:
             logger.info("[%s] Full sync (always)", object_type)
+            records = await client.get_all_objects(object_type)
+        elif need_backfill:
+            logger.info("[%s] Full sync (new property backfill: %s)", object_type, backfill_key)
             records = await client.get_all_objects(object_type)
         elif meta.last_successful_sync_at:
             logger.info(
@@ -243,6 +255,11 @@ async def incremental_sync(object_type: str) -> dict[str, Any]:
         meta.last_successful_sync_at = sync_started_at
         meta.last_sync_count = total_upserted
         meta.last_error = None
+        if need_backfill:
+            marker = _get_or_create_metadata(db, backfill_key)
+            marker.status = "idle"
+            marker.last_successful_sync_at = sync_started_at
+            marker.last_sync_count = total_upserted
         db.commit()
 
         logger.info(
