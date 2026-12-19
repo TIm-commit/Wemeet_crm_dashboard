@@ -212,6 +212,14 @@
         }
         .board-owner-btn .cnt { font-size: 12px; margin-left: 6px; opacity: .8; }
         .board-owner-btn.active { background: #3b82f6; border-color: #3b82f6; color: #fff; }
+        .board-owner-btn.all { font-weight: 700; }
+        .board-owners .sep { width: 1px; background: var(--border); margin: 4px 4px; }
+        .deal-card-foot { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+        .deal-card-foot .deal-card-act { margin-top: 0; }
+        .deal-card-owner {
+            display: inline-block; font-size: 12px; padding: 3px 8px; border-radius: 6px;
+            background: #1e3a5f; color: #bfdbfe; border: 1px solid #1e40af;
+        }
         .board { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 12px; align-items: flex-start; }
         .board-col {
             flex: 0 0 270px; background: var(--surface);
@@ -441,8 +449,8 @@
 <!-- Tabs -->
 <div class="tabs">
     <!-- 순서: 매출현황 - Sales - 카드현황 - Marketing - MQL 근거 (2026-12-19 사용자 지정) -->
-    <button class="tab-btn" data-tab="revenue" onclick="switchTab('revenue')">매출현황</button>
-    <button class="tab-btn active" data-tab="sales" onclick="switchTab('sales')">Sales</button>
+    <button class="tab-btn active" data-tab="revenue" onclick="switchTab('revenue')">매출현황</button>
+    <button class="tab-btn" data-tab="sales" onclick="switchTab('sales')">Sales</button>
     <button class="tab-btn" data-tab="board" onclick="switchTab('board')">카드현황</button>
     <button class="tab-btn" data-tab="marketing" onclick="switchTab('marketing')">Marketing</button>
     <button class="tab-btn" data-tab="mqlraw" onclick="switchTab('mqlraw')">MQL 근거</button>
@@ -453,7 +461,7 @@
 <div class="container">
 
 <!-- ═══════════════ SALES TAB ═══════════════ -->
-<div class="tab-content active" id="tab-sales">
+<div class="tab-content" id="tab-sales">
 
     <!-- KPI Cards -->
     <div class="kpi-grid">
@@ -824,7 +832,7 @@
 </div>
 
 <!-- ═══════════════ 매출현황 TAB (Drive 엑셀 '대시보드'·'전사통합' 시트) ═══════════════ -->
-<div class="tab-content" id="tab-revenue">
+<div class="tab-content active" id="tab-revenue">
     <div class="rev-source" id="rev-source"></div>
     <div class="rev-error" id="rev-error" style="display:none"></div>
     <div id="rev-body">
@@ -997,6 +1005,41 @@ const STAGE_COLORS = {
     'Pending': '#94a3b8',
 };
 
+// 제품 색: 모든 탭에서 같은 제품은 같은 색. HubSpot 표기('ROOUTY Cold Eye')와 엑셀 표기('ColdEye')를 같은 제품으로 묶는다.
+const PRODUCT_COLOR = {
+    roouty: '#3b82f6',      // Roouty / ROOUTY SaaS
+    pro: '#22c55e',         // RooutyPro / ROOUTY Pro
+    coldeye: '#f59e0b',     // ColdEye / ROOUTY Cold Eye
+    analytics: '#ef4444',   // Analytics / ROOUTY Analytics
+    plus: '#a855f7',        // RooutyPlus / ROOUTY Plus
+    one: '#84cc16',         // RooutyOne
+    los: '#ec4899',         // LOS / RS_RooutyPlus / LOS_RooutyPlus / R/S
+    dx: '#06b6d4',          // DX
+    nb: '#6366f1',          // NB(National Brand)
+    none: '#64748b',        // (미지정)
+};
+const PRODUCT_EXTRA = ['#f97316', '#14b8a6', '#eab308', '#f43f5e'];  // 위에 없는 제품용
+function productKey(name) {
+    const k = String(name || '').toLowerCase().replace(/[\s_\-()\/]/g, '');
+    if (!k || k.includes('미지정')) return 'none';
+    if (k === 'los' || k === 'rs' || k.includes('rsroouty') || k.includes('losroouty')) return 'los';
+    if (k.includes('coldeye')) return 'coldeye';
+    if (k.includes('analytics')) return 'analytics';
+    if (k.includes('pro')) return 'pro';
+    if (k.includes('plus')) return 'plus';
+    if (k.includes('one')) return 'one';
+    if (k === 'dx') return 'dx';
+    if (k.startsWith('nb')) return 'nb';
+    if (k === 'roouty' || k === 'rooutysaas') return 'roouty';
+    return null;
+}
+function productColor(name) {
+    const key = productKey(name);
+    if (key) return PRODUCT_COLOR[key];
+    const h = [...String(name)].reduce((a, c) => a + c.charCodeAt(0), 0);
+    return PRODUCT_EXTRA[h % PRODUCT_EXTRA.length];
+}
+
 let charts = {};
 let currentYear = new Date().getFullYear();
 
@@ -1114,6 +1157,8 @@ Chart.register(stackedTotalPlugin);
 
 // ── Init ──
 async function init() {
+    // 처음 열리는 탭은 매출현황. Sales 데이터는 아래에서 뒤에 숨긴 채로 미리 그려 둔다.
+    switchTab('revenue');
     // 사용자 정보 표시
     try {
         const me = await fetch(API + '/auth/me');
@@ -1310,7 +1355,7 @@ async function loadMonthlyRevenue() {
     const datasets = json.datasets.map((ds, i) => ({
         label: ds.product,
         data: ds.amounts,
-        backgroundColor: COLORS[i % COLORS.length],
+        backgroundColor: productColor(ds.product),
         borderRadius: 4,
     }));
 
@@ -1360,7 +1405,7 @@ async function loadOwnerPerformance() {
     const stackedDs = json.stacked_datasets.map((ds, i) => ({
         label: ds.product,
         data: ownerLabels.map((o, oi) => ds.amounts[json.owners.indexOf(o)]),
-        backgroundColor: COLORS[i % COLORS.length],
+        backgroundColor: productColor(ds.product),
         borderRadius: 4,
     }));
 
@@ -1464,7 +1509,7 @@ async function loadPipelineFunnel() {
     const funnelDs = json.stacked_datasets.map((ds, i) => ({
         label: ds.product,
         data: funnelLabels.map(s => ds.counts[json.stages.indexOf(s)]),
-        backgroundColor: COLORS[i % COLORS.length],
+        backgroundColor: productColor(ds.product),
         borderRadius: 4,
     }));
 
@@ -1537,7 +1582,7 @@ async function loadProductRevenue() {
             labels: productLabels,
             datasets: [{
                 data: json.data.map(d => d.total_amount),
-                backgroundColor: COLORS,
+                backgroundColor: productLabels.map(productColor),
                 borderWidth: 0,
             }]
         },
@@ -1622,7 +1667,7 @@ async function loadExpectedRevenue() {
     const stageDs = json.stage_datasets.map((ds, i) => ({
         label: ds.product,
         data: ds.expected,
-        backgroundColor: COLORS[i % COLORS.length],
+        backgroundColor: productColor(ds.product),
         borderRadius: 4,
     }));
 
@@ -1677,6 +1722,8 @@ function switchTab(tab) {
         el.style.display = el.dataset.tabs.split(' ').includes(tab) ? '' : 'none';
     });
     currentTab = tab;
+    // 숨긴 탭에서 그린 차트는 크기가 0일 수 있어, 탭을 열 때 크기를 다시 맞춘다
+    setTimeout(() => Object.values(charts).forEach(c => { try { c && c.resize && c.resize(); } catch (e) {} }), 0);
     if (tab === 'marketing') loadMarketingTab();
     if (tab === 'activity') loadActivityTab();
     if (tab === 'board') loadDealBoard();
@@ -1689,12 +1736,8 @@ function switchTab(tab) {
 // ═══════════════════════════════════════════════════════════════
 
 let revState = { json: null, year: null, metric: '매출액' };
-// 제품 색은 제품 이름에 고정 (연도·표가 달라도 같은 제품은 같은 색). 비슷한 색(주황·노랑)이 이웃하지 않게 지정
-const REV_PRODUCT_COLORS = {
-    'Roouty': '#3b82f6', 'RooutyPro': '#22c55e', 'ColdEye': '#f59e0b', 'Analytics': '#ef4444',
-    'RooutyPlus': '#a855f7', 'RooutyOne': '#84cc16', 'RS_RooutyPlus': '#ec4899', 'LOS': '#ec4899', 'DX': '#06b6d4',
-};
-function revColor(name) { return REV_PRODUCT_COLORS[name] || '#64748b'; }
+// 제품 색은 모든 탭 공통 productColor() 사용
+const revColor = productColor;
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const mil = (n) => (n == null || n === '') ? '' : new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 0 }).format(n / 1e6);
 const won = (n) => (n == null) ? '' : fmt(n) + '원';
@@ -2049,7 +2092,15 @@ function renderMqlRaw() {
 // 카드현황 Tab - 담당자별 딜 카드 (AE Deal Pipeline)
 // ═══════════════════════════════════════════════════════════════
 
-let boardState = { json: null, owner: null, moveScope: 'owner' };
+// owners: 선택한 담당자 Set (복수 선택). 처음에는 첫 담당자 1명.
+let boardState = { json: null, owners: null, moveScope: 'owner' };
+function boardOwnerLabel() {
+    const all = (boardState.json && boardState.json.owners) || [];
+    const sel = all.filter(o => boardState.owners.has(o));
+    if (!sel.length) return '선택한 담당자 없음';
+    if (sel.length === all.length) return '전체 담당자';
+    return sel.join(', ');
+}
 
 // 최근 활동일 → 'N일 전' / 'N달 전' (HubSpot 표기와 같은 방식)
 function relTime(iso) {
@@ -2071,15 +2122,29 @@ async function loadDealBoard() {
     }
     const json = boardState.json;
     const owners = json.owners || [];
-    if (!boardState.owner) boardState.owner = owners[0];
+    if (!boardState.owners) boardState.owners = new Set(owners.slice(0, 1));
 
     const counts = {};
     (json.data || []).forEach(d => { counts[d.owner] = (counts[d.owner] || 0) + 1; });
-    document.getElementById('board-owners').innerHTML = owners.map(o =>
-        `<button class="board-owner-btn ${o === boardState.owner ? 'active' : ''}" data-owner="${escHtml(o)}">` +
-        `${escHtml(o)}<span class="cnt">${counts[o] || 0}</span></button>`).join('');
+    const total = owners.reduce((a, o) => a + (counts[o] || 0), 0);
+    const allOn = owners.length > 0 && owners.every(o => boardState.owners.has(o));
+    // '모두 선택': 전부 선택돼 있으면 다시 누를 때 모두 해제. 담당자 버튼은 누를 때마다 선택/해제.
+    document.getElementById('board-owners').innerHTML =
+        `<button class="board-owner-btn all ${allOn ? 'active' : ''}" data-all="1" title="${allOn ? '모두 해제' : '모두 선택'}">` +
+        `모두 선택<span class="cnt">${total}</span></button><span class="sep"></span>` +
+        owners.map(o =>
+            `<button class="board-owner-btn ${boardState.owners.has(o) ? 'active' : ''}" data-owner="${escHtml(o)}">` +
+            `${escHtml(o)}<span class="cnt">${counts[o] || 0}</span></button>`).join('');
     document.querySelectorAll('.board-owner-btn').forEach(b =>
-        b.addEventListener('click', () => { boardState.owner = b.dataset.owner; loadDealBoard(); }));
+        b.addEventListener('click', () => {
+            if (b.dataset.all) {
+                boardState.owners = allOn ? new Set() : new Set(owners);
+            } else {
+                const o = b.dataset.owner;
+                boardState.owners.has(o) ? boardState.owners.delete(o) : boardState.owners.add(o);
+            }
+            loadDealBoard();
+        }));
     document.querySelectorAll('[data-scope]').forEach(b => {
         b.onclick = () => { boardState.moveScope = b.dataset.scope; renderStageMoves(); };
     });
@@ -2092,11 +2157,11 @@ function renderStageMoves() {
     const json = boardState.json;
     const all = json.moves || [];
     const scope = boardState.moveScope;
-    const list = scope === 'all' ? all : all.filter(m => m.owner === boardState.owner);
+    const list = scope === 'all' ? all : all.filter(m => boardState.owners.has(m.owner));
     document.querySelectorAll('[data-scope]').forEach(b => b.classList.toggle('active', b.dataset.scope === scope));
     document.getElementById('moves-title').textContent = `최근 ${json.move_days || 30}일 단계 이동`;
     document.getElementById('moves-count').textContent =
-        `${scope === 'all' ? '전체 담당자' : boardState.owner} · ${list.length}건`;
+        `${scope === 'all' ? '전체 담당자' : boardOwnerLabel()} · ${list.length}건`;
     const STAGE_CLS = {
         'Qualified Lead': 'stg-qualified', 'Discovery': 'stg-discovery', 'Appointment': 'stg-appointment',
         'Opportunity': 'stg-opportunity', 'Proposal': 'stg-proposal', 'Negotiation': 'stg-negotiation',
@@ -2119,10 +2184,11 @@ function renderStageMoves() {
 
 function renderDealBoard() {
     const json = boardState.json;
-    const cards = (json.data || []).filter(d => d.owner === boardState.owner);
+    const cards = (json.data || []).filter(d => boardState.owners.has(d.owner));
     const stages = json.stages || [];
-    document.getElementById('board-summary').textContent =
-        `${boardState.owner} · AE Deal Pipeline · 거래 ${cards.length}건 · 최근 활동이 오래된 카드는 30일 이상 노랑, 90일 이상 빨강`;
+    document.getElementById('board-summary').textContent = boardState.owners.size
+        ? `${boardOwnerLabel()} · AE Deal Pipeline · 거래 ${cards.length}건 · 최근 활동이 오래된 카드는 30일 이상 노랑, 90일 이상 빨강`
+        : '담당자를 하나 이상 선택하세요.';
 
     document.getElementById('board').innerHTML = stages.map((st, i) => {
         const list = cards.filter(d => d.stage === st)
@@ -2134,7 +2200,10 @@ function renderDealBoard() {
                 <a class="deal-card-name" target="_blank" rel="noopener"
                    href="https://app.hubspot.com/contacts/${json.portal_id}/record/0-3/${encodeURIComponent(d.id)}">${escHtml(d.name || '(이름 없음)')}</a>
                 <div class="deal-card-desc ${d.description ? '' : 'empty'}" title="${escHtml(d.description || '')}">${escHtml(d.description || '거래 설명 없음')}</div>
-                <span class="deal-card-act ${cls}">최근 활동 · ${rt ? rt.text : '없음'}</span>
+                <div class="deal-card-foot">
+                    <span class="deal-card-owner">${escHtml(d.owner || '담당자 없음')}</span>
+                    <span class="deal-card-act ${cls}">최근 활동 · ${rt ? rt.text : '없음'}</span>
+                </div>
             </div>`;
         }).join('') : '<div class="board-empty">카드 없음</div>';
         return `<div class="board-col">
