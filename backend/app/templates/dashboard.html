@@ -409,7 +409,8 @@
 <div class="tabs">
     <button class="tab-btn active" data-tab="sales" onclick="switchTab('sales')">Sales</button>
     <button class="tab-btn" data-tab="marketing" onclick="switchTab('marketing')">Marketing</button>
-    <button class="tab-btn" data-tab="activity" onclick="switchTab('activity')">Activity</button>
+    <!-- Activity 탭은 현재 쓰지 않아 숨김. 다시 쓰려면 style="display:none" 제거 + streamlit_app.py 사전 조회 복구 -->
+    <button class="tab-btn" data-tab="activity" onclick="switchTab('activity')" style="display:none">Activity</button>
     <button class="tab-btn" data-tab="board" onclick="switchTab('board')">카드현황</button>
 </div>
 

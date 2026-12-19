@@ -241,9 +241,10 @@ try:
         "/api/dashboard/marketing/summary": marketing_summary(db=db),
         "/api/dashboard/marketing/daily-leads": daily_leads(year_month=None, source=None, db=db),
         "/api/dashboard/marketing/channel-leads": channel_leads(year_month=None, db=db),
-        "/api/dashboard/activity/weekly": weekly_activity(owner=None, db=db),
-        "/api/dashboard/activity/owner-breakdown": owner_activity_breakdown(year_week=None, db=db),
-        "/api/dashboard/activity/uncontacted-leads": uncontacted_leads(owner=None, urgent_only=False, limit=0, db=db),
+        # Activity 탭 숨김: 데이터 사전 조회 생략 (다시 쓰려면 아래 3줄 복구)
+        # "/api/dashboard/activity/weekly": weekly_activity(owner=None, db=db),
+        # "/api/dashboard/activity/owner-breakdown": owner_activity_breakdown(year_week=None, db=db),
+        # "/api/dashboard/activity/uncontacted-leads": uncontacted_leads(owner=None, urgent_only=False, limit=0, db=db),
         "/auth/me": {
             "authenticated": True,
             "username": st.session_state.user["username"],
