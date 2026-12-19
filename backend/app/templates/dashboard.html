@@ -1640,8 +1640,6 @@ async function loadMarketingSummary() {
     document.getElementById('kpi-mtd-leads-sub').textContent = PERIOD.monthLabel;
     document.getElementById('kpi-weekly-leads').textContent = fmt(d.weekly_leads);
     document.getElementById('kpi-weekly-leads-sub').textContent = PERIOD.weekLabel;
-    document.getElementById('kpi-total-leads').textContent = fmt(d.total_leads);
-    document.getElementById('kpi-total-leads-sub').textContent = '전체 기간';
 }
 
 async function loadDailyLeads() {
@@ -1854,6 +1852,9 @@ async function loadMonthlyLeads() {
     }
 
     // KPI: 선택 연도 MQL 전환율
+    // 총 리드 = 선택 연도 M1 (내부 계정 제외, KST)
+    document.getElementById('kpi-total-leads').textContent = fmt(json.total_leads || 0);
+    document.getElementById('kpi-total-leads-sub').textContent = `${json.year || currentYear}년 · M1 기준 (내부 계정 제외)`;
     document.getElementById('kpi-mql-rate').textContent = json.total_co_rate == null ? '-' : json.total_co_rate + '%';
     document.getElementById('kpi-mql-rate-sub').textContent =
         `${json.year || currentYear}년 · SQL 회사 ${fmt(json.total_co_sql || 0)} / MQL 회사 ${fmt(json.total_co_mql || 0)}`

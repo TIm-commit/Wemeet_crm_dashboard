@@ -45,22 +45,26 @@ router = APIRouter(prefix="/api/dashboard", tags=["marketing"])
 
 @router.get("/marketing/summary")
 def marketing_summary(db: Session = Depends(get_db)):
-    """마케팅 KPI 요약."""
-    all_leads = db.query(MartDailyLeads).all()
-    total_leads = sum(r.lead_count for r in all_leads)
-    total_mql = sum(r.mql_count for r in all_leads)
+    """마케팅 KPI 요약. 리드 수는 M1 기준(KST 생성일, 내부 계정 제외)."""
+    now = datetime.now(KST)
+    contacts = [c for c, _n, _s in _year_contacts(db, now.year)]
+    if now.month == 1:  # 연초 주간은 전년 12월 말이 섞일 수 있음
+        contacts += [c for c, _n, _s in _year_contacts(db, now.year - 1, 12)]
+    this_year = [c for c in contacts if c.create_year_month[:4] == str(now.year)]
+    total_leads = len(this_year)
+    total_mql = 0  # MQL은 M2에서 따로 계산
 
     # 이번 달
-    cm = f"{datetime.now().year}-{datetime.now().month:02d}"
-    mtd = [r for r in all_leads if r.year_month == cm]
-    mtd_leads = sum(r.lead_count for r in mtd)
-    mtd_mql = sum(r.mql_count for r in mtd)
+    cm = now.strftime("%Y-%m")
+    mtd_leads = sum(1 for c in this_year if c.create_year_month == cm)
+    mtd_mql = 0
 
-    # 이번 주
-    now = datetime.now()
-    cw = f"{now.isocalendar()[0]}-W{now.isocalendar()[1]:02d}"
-    weekly = [r for r in all_leads if r.year_week == cw]
-    weekly_leads = sum(r.lead_count for r in weekly)
+    # 이번 주 (월~일, KST)
+    cw = now.isocalendar()[:2]
+    weekly_leads = sum(
+        1 for c in contacts
+        if datetime.strptime(c.create_date_str, "%Y-%m-%d").isocalendar()[:2] == cw
+    )
 
     # 미처리 리드
     uncontacted = db.query(MartUncontactedLead).count()
@@ -433,13 +437,18 @@ def channel_leads(
     year: int | None = Query(None),
     db: Session = Depends(get_db),
 ):
-    """채널별 리드 생성 수 + MQL 전환율. year를 주면 그해 생성 리드만."""
-    q = db.query(MartDailyLeads)
-    if year_month:
-        q = q.filter(MartDailyLeads.year_month == year_month)
-    elif isinstance(year, int):  # 함수로 직접 부를 때 기본값(Query 객체)은 무시
-        q = q.filter(MartDailyLeads.year_month.like(f"{year}-%"))
+    """채널별 리드 생성 수. year·year_month를 주면 M1 기준(KST 생성일, 내부 계정 제외)으로 센다."""
+    if year_month or isinstance(year, int):  # 함수로 직접 부를 때 기본값(Query 객체)은 무시
+        y = int(year_month[:4]) if year_month else year
+        m = int(year_month[5:7]) if year_month else None
+        by_ch: dict[str, int] = {}
+        for c, _n, _s in _year_contacts(db, y, m):
+            ch = c.original_source_label or "(미입력)"
+            by_ch[ch] = by_ch.get(ch, 0) + 1
+        return {"data": [{"source": k, "lead_count": v, "mql_count": 0, "mql_rate": 0}
+                         for k, v in sorted(by_ch.items(), key=lambda x: -x[1])]}
 
+    q = db.query(MartDailyLeads)
     rows = q.all()
 
     by_channel: dict[str, dict] = {}
