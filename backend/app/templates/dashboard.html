@@ -2033,15 +2033,22 @@ function renderRoDetail(o) {
     const tag = gv.map((v, i) => (i > 0 && i <= last && !gv[i - 1] && v) ? '신규' : null);
     const baseColor = roState.gprod === '전체' ? '#3b82f6' : revColor(roState.gprod);
     if (charts.roGrowth) charts.roGrowth.destroy();
+    const RED = '#ef4444';
     charts.roGrowth = new Chart(document.getElementById('chart-ro-growth'), {
-        type: 'bar',
+        type: 'line',
         data: { labels: months, datasets: [{ label: `${roState.gprod} 성장률`, data: rate,
-                backgroundColor: rate.map(v => v != null && v < 0 ? '#ef4444' : baseColor), borderRadius: 3 }] },
+                borderColor: baseColor, borderWidth: 2.5, tension: 0, fill: false,  // 곡선은 값보다 튀어 보여 직선으로
+                // 마이너스 구간(도착점이 0 미만)의 선과 점은 빨간색
+                segment: { borderColor: c => c.p1.parsed.y < 0 ? RED : baseColor },
+                pointRadius: 4, pointHoverRadius: 6,
+                pointBackgroundColor: rate.map(v => v != null && v < 0 ? RED : baseColor),
+                pointBorderColor: rate.map(v => v != null && v < 0 ? RED : baseColor) }] },
         options: {
             responsive: true, maintainAspectRatio: false, layout: { padding: { top: 22, bottom: 4 } },
             plugins: { legend: { display: false }, tooltip: { callbacks: {
                 label: c => `${c.parsed.y > 0 ? '+' : ''}${c.parsed.y}% (${fmtM(gv[c.dataIndex - 1])} → ${fmtM(gv[c.dataIndex])})` } } },
-            scales: { x: { grid: { display: false } }, y: { ticks: { callback: v => v + '%' }, grid: { color: '#334155' } } },
+            scales: { x: { grid: { display: false } },
+                      y: { ticks: { callback: v => v + '%' }, grid: { color: c => c.tick.value === 0 ? '#94a3b8' : '#334155' } } },
         },
         plugins: [{ id: 'roGrowthLabel', afterDatasetsDraw(chart) {
             const { ctx } = chart, meta = chart.getDatasetMeta(0), y0 = chart.scales.y.getPixelForValue(0);
@@ -2054,7 +2061,7 @@ function renderRoDetail(o) {
                 }
                 ctx.fillStyle = v < 0 ? '#f87171' : '#e2e8f0';
                 ctx.textBaseline = v < 0 ? 'top' : 'bottom';
-                ctx.fillText(`${v > 0 ? '+' : ''}${v}%`, bar.x, v < 0 ? bar.y + 4 : bar.y - 4);
+                ctx.fillText(`${v > 0 ? '+' : ''}${v}%`, bar.x, v < 0 ? bar.y + 7 : bar.y - 7);
             });
             ctx.restore();
         } }],
