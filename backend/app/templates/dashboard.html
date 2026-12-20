@@ -1029,7 +1029,8 @@
         <div class="tmodal">
             <div class="tmodal-head"><h3 id="tm-title"></h3><span id="tm-sub" style="color:var(--text-muted); font-size:13px"></span>
                 <button class="x" onclick="closeTrendModal()">닫기 ✕</button></div>
-            <div class="tmodal-grid">
+            <div id="tm-one-wrap" style="display:none"><table id="tm-one"></table></div>
+            <div class="tmodal-grid" id="tm-grid">
                 <div><h4 style="color:#15803d">추가된 딜카드 <span id="tm-add-n"></span></h4><table id="tm-add"></table></div>
                 <div><h4 style="color:#dc2626">빠진 딜카드 <span id="tm-rem-n"></span></h4><table id="tm-rem"></table></div>
             </div>
@@ -2590,27 +2591,28 @@ function renderCardTrend() {
     document.querySelectorAll('[data-trend]').forEach(b => b.classList.toggle('active', b.dataset.trend === mode));
     document.getElementById('trend-title').textContent = `카드 수 변화 · ${boardOwnerLabel()}`;
     const tls = (json.timelines || []).filter(t => boardState.owners.has(t.owner))
-        .map(t => t.steps.map(([at, st]) => [new Date(at), st]));
+        .map(t => ({ id: t.id, owner: t.owner, steps: t.steps.map(([at, st]) => [new Date(at), st]) }));
     const periods = trendPeriods(mode);
     const stageAt = (steps, t) => { let s = null; for (const [at, st] of steps) { if (at < t) s = st; else break; } return s; };
     const rows = periods.map(p => {
         const cnt = {};
-        let created = 0, adv = 0, won = 0, lost = 0, pend = 0;
-        tls.forEach(steps => {
+        const ev = { created: [], adv: [], won: [], lost: [], pend: [] };  // 기간 중 이동 (팝업 목록용)
+        tls.forEach(t => {
+            const steps = t.steps;
             const s = stageAt(steps, p.end);
             if (s) cnt[s] = (cnt[s] || 0) + 1;
             steps.forEach(([at, st], i) => {
                 if (at < p.start || at >= p.end) return;
-                if (i === 0) { created++; return; }
-                const from = steps[i - 1][1];
-                if (st === 'Closed Won') won++;
-                else if (st === 'Lost') lost++;
-                else if (st === 'Pending') pend++;
-                else if (TREND_OPEN.indexOf(st) > TREND_OPEN.indexOf(from) && TREND_OPEN.includes(from)) adv++;
+                const e = { id: t.id, owner: t.owner, from: i ? steps[i - 1][1] : null, to: st, at };
+                if (i === 0) { ev.created.push(e); return; }
+                if (st === 'Closed Won') ev.won.push(e);
+                else if (st === 'Lost') ev.lost.push(e);
+                else if (st === 'Pending') ev.pend.push(e);
+                else if (TREND_OPEN.indexOf(st) > TREND_OPEN.indexOf(e.from) && TREND_OPEN.includes(e.from)) ev.adv.push(e);
             });
         });
         const open = TREND_OPEN.reduce((a, st) => a + (cnt[st] || 0), 0);
-        return { p, cnt, created, adv, won, lost, pend, open };
+        return { p, cnt, ev, created: ev.created.length, adv: ev.adv.length, won: ev.won.length, lost: ev.lost.length, pend: ev.pend.length, open };
     });
 
     const stages = TREND_OPEN;  // Pending은 계속 쌓여 막대를 덮으므로 표에만 표시
@@ -2632,20 +2634,22 @@ function renderCardTrend() {
     });
 
     const num = (v, cls = '') => `<td class="${v ? cls : 'muted'}">${v ? v : '-'}</td>`;
+    const evc = (i, kind, v) => v ? `<td><span class="trend-delta" data-tli="${i}" data-kind="${kind}" title="눌러서 딜카드 보기">${v}</span></td>` : '<td class="muted">-</td>';
     let h = '<thead><tr><th>기간</th><th>신규 카드</th><th>단계 전진</th><th>Won</th><th>Lost</th><th>Pending 전환</th>'
           + '<th class="sum">기간 말 진행 중 (1~6단계)</th><th>전기 대비</th><th>Pending 보유</th></tr></thead><tbody>';
     rows.forEach((r, i) => {
         const d = i ? r.open - rows[i - 1].open : null;
         h += `<tr><td class="l">${esc(r.p.label)}${r.p.now ? ' <span style="color:var(--text-muted);font-weight:400">(진행 중)</span>' : ''}</td>`
-           + num(r.created) + num(r.adv) + num(r.won) + num(r.lost) + num(r.pend)
+           + evc(i, 'created', r.created) + evc(i, 'adv', r.adv) + evc(i, 'won', r.won) + evc(i, 'lost', r.lost) + evc(i, 'pend', r.pend)
            + `<td class="sum">${r.open}</td>`
            + (d == null ? '<td class="muted">-</td>'
                         : `<td><span class="trend-delta" data-tdi="${i}" title="눌러서 추가·빠진 딜카드 보기" style="color:${d > 0 ? '#15803d' : d < 0 ? '#dc2626' : 'var(--text-muted)'}">${d > 0 ? '+' : ''}${d}</span></td>`)
            + num(r.cnt['Pending'] || 0) + '</tr>';
     });
     document.getElementById('trend-table').innerHTML = h + '</tbody>';
-    boardState.trendCalc = { periods, tls: (json.timelines || []).filter(t => boardState.owners.has(t.owner)), stageAt, mode };
-    document.querySelectorAll('.trend-delta').forEach(el => el.onclick = () => openTrendModal(+el.dataset.tdi, el));
+    boardState.trendCalc = { periods, tls: (json.timelines || []).filter(t => boardState.owners.has(t.owner)), stageAt, mode, rows };
+    document.querySelectorAll('.trend-delta[data-tdi]').forEach(el => el.onclick = () => openTrendModal(+el.dataset.tdi, el));
+    document.querySelectorAll('.trend-delta[data-tli]').forEach(el => el.onclick = () => openTrendList(+el.dataset.tli, el.dataset.kind, el));
 }
 
 // 전기 대비 팝업: 앞 기간 말과 이번 기간 말의 진행 중(1~6단계) 카드를 비교해 들어온 카드·빠진 카드를 보여줌
@@ -2680,12 +2684,41 @@ function openTrendModal(i, anchor) {
     table('tm-add', added, 'add'); table('tm-rem', removed, 'rem');
     document.getElementById('tm-add-n').textContent = `${added.length}건`;
     document.getElementById('tm-rem-n').textContent = `${removed.length}건`;
+    document.getElementById('tm-grid').style.display = '';
+    document.getElementById('tm-one-wrap').style.display = 'none';
+    showTrendModal(anchor);
+}
+
+function showTrendModal(anchor) {
     const bg = document.getElementById('trend-modal');
     bg.style.height = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight) + 'px';
     const y = anchor ? anchor.getBoundingClientRect().top + window.scrollY : window.scrollY + 60;
     bg.querySelector('.tmodal').style.top = Math.max(20, y - 260) + 'px';
     bg.classList.add('open');
 }
+// 신규 카드·단계 전진·Won·Lost·Pending 전환 숫자를 누르면 그 기간에 해당하는 딜카드 목록
+const TREND_KIND = { created: '신규 카드', adv: '단계 전진', won: 'Won', lost: 'Lost', pend: 'Pending 전환' };
+function openTrendList(i, kind, anchor) {
+    const c = boardState.trendCalc, json = boardState.json || {};
+    if (!c) return;
+    const r = c.rows[i], list = [...r.ev[kind]].sort((a, b) => b.at - a.at);
+    const byId = {}; (json.data || []).forEach(d => byId[d.id] = d);
+    document.getElementById('tm-title').textContent = `${r.p.label} ${TREND_KIND[kind]} ${list.length}건`;
+    document.getElementById('tm-sub').textContent = `${boardOwnerLabel()} · ${r.p.label}${r.p.now ? ' (진행 중)' : ''} 기간 중 이동`;
+    const ymd = d => `${d.getMonth() + 1}/${d.getDate()}`;
+    const toColor = kind === 'lost' || kind === 'pend' ? '#dc2626' : '#15803d';
+    document.getElementById('tm-one').innerHTML = '<thead><tr><th>딜카드</th><th>담당자</th><th>단계 변화</th><th>일자</th><th>지금 단계</th></tr></thead><tbody>'
+        + (list.length ? list.map(e => {
+            const d = byId[e.id] || {};
+            return `<tr><td><a target="_blank" rel="noopener" href="https://app.hubspot.com/contacts/${json.portal_id}/record/0-3/${encodeURIComponent(e.id)}">${esc(d.name || '(이름 없음)')}</a></td>`
+                + `<td>${esc(e.owner || '')}</td><td>${e.from ? esc(e.from) : '<span style="color:var(--text-muted)">신규 생성</span>'} → <b style="color:${toColor}">${esc(e.to)}</b></td>`
+                + `<td>${ymd(e.at)}</td><td>${esc(d.stage || '-')}</td></tr>`;
+        }).join('') : '<tr><td class="empty" colspan="5">없음</td></tr>') + '</tbody>';
+    document.getElementById('tm-grid').style.display = 'none';
+    document.getElementById('tm-one-wrap').style.display = '';
+    showTrendModal(anchor);
+}
+
 function closeTrendModal() { document.getElementById('trend-modal').classList.remove('open'); }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeTrendModal(); });
 
