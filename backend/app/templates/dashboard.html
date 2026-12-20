@@ -307,6 +307,25 @@
         .ro-table td.l { overflow: hidden; text-overflow: ellipsis; }
         .ro-table .sub { color: var(--text-muted); font-weight: 400; font-size: 11.5px; margin-left: 6px; }
         .ro-table tr.lv0.focus td { background: #dbeafe; } .ro-table tr.lv0.focus td:first-child { box-shadow: inset 4px 0 0 #2563eb; }
+        /* 카드 수 변화 팝업 */
+        .trend-delta { font-weight: 700; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+        .trend-delta:hover { background: #dbeafe; }
+        /* Streamlit 안의 긴 iframe이라 화면 고정(fixed) 대신 문서 전체를 덮고, 상자는 누른 숫자 근처에 띄움 */
+        .tmodal-bg { position: absolute; top: 0; left: 0; width: 100%; background: rgba(15, 23, 42, .45); z-index: 1000; display: none; }
+        .tmodal-bg.open { display: block; }
+        .tmodal { position: absolute; left: 50%; transform: translateX(-50%); background: #fff; border-radius: 12px; width: min(1100px, calc(100% - 40px)); max-height: 640px; overflow: auto; padding: 20px 24px; box-shadow: 0 20px 50px rgba(15, 23, 42, .3); }
+        .tmodal-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+        .tmodal-head h3 { font-size: 16px; margin: 0; }
+        .tmodal-head .x { margin-left: auto; border: 1px solid var(--border); background: #fff; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+        .tmodal-head .x:hover { border-color: var(--red); color: var(--red); }
+        .tmodal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .tmodal h4 { font-size: 14px; margin: 0 0 8px; }
+        .tmodal table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .tmodal th, .tmodal td { text-align: left; padding: 7px 8px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+        .tmodal th { color: var(--text-muted); font-weight: 600; font-size: 12px; }
+        .tmodal td.empty { color: var(--text-muted); text-align: center; }
+        .tmodal a { color: #1d4ed8; text-decoration: none; font-weight: 600; }
+        .tmodal a:hover { text-decoration: underline; }
         .ro-chg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
         .ro-chg-h { font-size: 13.5px; margin: 0 0 8px; }
         .ro-chg-h.up { color: #15803d; } .ro-chg-h.down { color: #dc2626; }
@@ -1005,6 +1024,16 @@
         <div class="chart-note"><b>산출 근거</b> HubSpot 딜 단계 변경 이력으로 각 기간 말(이번 기간은 지금) 시점의 단계를 되돌려 셈 · 막대 = 기간 말 진행 중(1~6단계) 카드 수, Won·Lost·Pending은 아래 표 · 신규 카드는 딜 생성일 기준 · 2026-02-09 이전 단계는 HubSpot 이력이 없어 첫 기록 단계로 봄 · 담당자는 현재 담당자 기준 · 주는 월요일 시작</div>
         <div class="chart-container" style="height:300px"><canvas id="chart-trend"></canvas></div>
         <div class="rev-wrap" style="margin-top:14px"><table class="rev-table" id="trend-table"></table></div>
+    </div>
+    <div class="tmodal-bg" id="trend-modal" onclick="if (event.target === this) closeTrendModal()">
+        <div class="tmodal">
+            <div class="tmodal-head"><h3 id="tm-title"></h3><span id="tm-sub" style="color:var(--text-muted); font-size:13px"></span>
+                <button class="x" onclick="closeTrendModal()">닫기 ✕</button></div>
+            <div class="tmodal-grid">
+                <div><h4 style="color:#15803d">추가된 딜카드 <span id="tm-add-n"></span></h4><table id="tm-add"></table></div>
+                <div><h4 style="color:#dc2626">빠진 딜카드 <span id="tm-rem-n"></span></h4><table id="tm-rem"></table></div>
+            </div>
+        </div>
     </div>
 
     <div class="table-card" style="margin-top:20px">
@@ -2610,11 +2639,55 @@ function renderCardTrend() {
         h += `<tr><td class="l">${esc(r.p.label)}${r.p.now ? ' <span style="color:var(--text-muted);font-weight:400">(진행 중)</span>' : ''}</td>`
            + num(r.created) + num(r.adv) + num(r.won) + num(r.lost) + num(r.pend)
            + `<td class="sum">${r.open}</td>`
-           + (d == null ? '<td class="muted">-</td>' : `<td style="color:${d > 0 ? '#15803d' : d < 0 ? '#dc2626' : 'var(--text-muted)'}">${d > 0 ? '+' : ''}${d}</td>`)
+           + (d == null ? '<td class="muted">-</td>'
+                        : `<td><span class="trend-delta" data-tdi="${i}" title="눌러서 추가·빠진 딜카드 보기" style="color:${d > 0 ? '#15803d' : d < 0 ? '#dc2626' : 'var(--text-muted)'}">${d > 0 ? '+' : ''}${d}</span></td>`)
            + num(r.cnt['Pending'] || 0) + '</tr>';
     });
     document.getElementById('trend-table').innerHTML = h + '</tbody>';
+    boardState.trendCalc = { periods, tls: (json.timelines || []).filter(t => boardState.owners.has(t.owner)), stageAt, mode };
+    document.querySelectorAll('.trend-delta').forEach(el => el.onclick = () => openTrendModal(+el.dataset.tdi, el));
 }
+
+// 전기 대비 팝업: 앞 기간 말과 이번 기간 말의 진행 중(1~6단계) 카드를 비교해 들어온 카드·빠진 카드를 보여줌
+function openTrendModal(i, anchor) {
+    const c = boardState.trendCalc, json = boardState.json || {};
+    if (!c || i < 1) return;
+    const prev = c.periods[i - 1], cur = c.periods[i];
+    const byId = {}; (json.data || []).forEach(d => byId[d.id] = d);
+    const added = [], removed = [];
+    c.tls.forEach(t => {
+        const steps = t.steps.map(([at, st]) => [new Date(at), st]);
+        const a = c.stageAt(steps, prev.end), b = c.stageAt(steps, cur.end);
+        const inA = TREND_OPEN.includes(a), inB = TREND_OPEN.includes(b);
+        if (inA === inB) return;
+        const moved = steps.filter(([at]) => at >= prev.end && at < cur.end).pop();  // 기간 안 마지막 이동 시각
+        const row = { id: t.id, owner: t.owner, name: (byId[t.id] || {}).name || '(이름 없음)', from: a, to: b, at: moved ? moved[0] : null };
+        (inB ? added : removed).push(row);
+    });
+    const sortAt = (x, y) => (y.at || 0) - (x.at || 0);
+    added.sort(sortAt); removed.sort(sortAt);
+    const unit = c.mode === 'week' ? '전주' : '전월';
+    document.getElementById('tm-title').textContent = `${cur.label} 진행 중 딜카드 변동 (${unit} 대비)`;
+    document.getElementById('tm-sub').textContent = `${boardOwnerLabel()} · ${prev.label} 말 → ${cur.label}${cur.now ? ' 현재' : ' 말'} · 진행 중 = 1~6단계`;
+    const ymd = d => d ? `${d.getMonth() + 1}/${d.getDate()}` : '';
+    const stg = s => s ? esc(s) : '<span style="color:var(--text-muted)">신규 생성</span>';
+    const table = (id, list, kind) => {
+        document.getElementById(id).innerHTML = '<thead><tr><th>딜카드</th><th>담당자</th><th>단계 변화</th><th>일자</th></tr></thead><tbody>'
+            + (list.length ? list.map(r => `<tr><td><a target="_blank" rel="noopener" href="https://app.hubspot.com/contacts/${json.portal_id}/record/0-3/${encodeURIComponent(r.id)}">${esc(r.name)}</a></td>`
+                + `<td>${esc(r.owner || '')}</td><td>${stg(r.from)} → <b style="color:${kind === 'add' ? '#15803d' : (r.to === 'Closed Won' ? '#15803d' : '#dc2626')}">${esc(r.to || '-')}</b></td><td>${ymd(r.at)}</td></tr>`).join('')
+              : '<tr><td class="empty" colspan="4">없음</td></tr>') + '</tbody>';
+    };
+    table('tm-add', added, 'add'); table('tm-rem', removed, 'rem');
+    document.getElementById('tm-add-n').textContent = `${added.length}건`;
+    document.getElementById('tm-rem-n').textContent = `${removed.length}건`;
+    const bg = document.getElementById('trend-modal');
+    bg.style.height = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight) + 'px';
+    const y = anchor ? anchor.getBoundingClientRect().top + window.scrollY : window.scrollY + 60;
+    bg.querySelector('.tmodal').style.top = Math.max(20, y - 260) + 'px';
+    bg.classList.add('open');
+}
+function closeTrendModal() { document.getElementById('trend-modal').classList.remove('open'); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeTrendModal(); });
 
 // 최근 30일 딜 단계 이동 이력 (Pending 이동은 보류 사유 표시)
 function renderStageMoves() {

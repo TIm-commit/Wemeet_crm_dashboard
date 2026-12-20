@@ -173,18 +173,25 @@ if not token or token.startswith("pat-xx"):
     st.error("⚠️ HUBSPOT_ACCESS_TOKEN이 설정되지 않았습니다.")
     st.stop()
 
-# 헤더
-col1, col2 = st.columns([4, 1])
+# 헤더: 환영 문구는 왼쪽, 동기화·로그아웃 버튼은 오른쪽 끝에 붙임. 동기화 버튼은 회색.
+st.markdown("""
+<style>
+div[data-testid="stColumn"]:has(.st-key-sync_btn),
+div[data-testid="stColumn"]:has(.st-key-logout_btn) { display: flex; justify-content: flex-end; }
+.st-key-sync_btn, .st-key-logout_btn { width: auto !important; }
+.st-key-sync_btn button { background: #e2e8f0 !important; color: #0f172a !important; border: 1px solid #cbd5e1 !important; }
+.st-key-sync_btn button:hover { background: #cbd5e1 !important; border-color: #94a3b8 !important; }
+</style>
+""", unsafe_allow_html=True)
+col1, col2, col3 = st.columns([10, 1.2, 1], vertical_alignment="center")
 with col1:
     st.markdown(f"**{st.session_state.user['name']}** 님 환영합니다")
 with col2:
-    c1, c2 = st.columns(2)
-    with c1:
-        sync_clicked = st.button("🔄 동기화")
-    with c2:
-        if st.button("로그아웃"):
-            st.session_state.authenticated = False
-            st.rerun()
+    sync_clicked = st.button("🔄 동기화", key="sync_btn")
+with col3:
+    if st.button("로그아웃", key="logout_btn"):
+        st.session_state.authenticated = False
+        st.rerun()
 
 # 연결 정보 자동 수집은 세션당 1회만 (실패 시 무한 재실행 방지)
 _auto_link = not _link_synced and not st.session_state.get("_link_sync_tried")
