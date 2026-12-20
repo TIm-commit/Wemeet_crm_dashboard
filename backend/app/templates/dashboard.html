@@ -7,17 +7,18 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
     <style>
         :root {
-            --bg: #0f172a;
-            --surface: #1e293b;
-            --surface2: #334155;
-            --border: #475569;
-            --text: #e2e8f0;
-            --text-muted: #94a3b8;
-            --accent: #3b82f6;
-            --green: #22c55e;
-            --amber: #f59e0b;
-            --red: #ef4444;
-            --purple: #a855f7;
+            /* 라이트 테마 (2026-12-20 사용자 요청: 흰 배경, 가시성 우선) */
+            --bg: #ffffff;
+            --surface: #ffffff;
+            --surface2: #f1f5f9;
+            --border: #cbd5e1;
+            --text: #0f172a;
+            --text-muted: #475569;
+            --accent: #2563eb;
+            --green: #16a34a;
+            --amber: #d97706;
+            --red: #dc2626;
+            --purple: #9333ea;
         }
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
@@ -92,6 +93,7 @@
         .kpi-card {
             background: var(--surface);
             border: 1px solid var(--border);
+            box-shadow: 0 1px 3px rgba(15, 23, 42, .08);
             border-radius: 12px;
             padding: 20px;
         }
@@ -130,6 +132,7 @@
         .chart-card {
             background: var(--surface);
             border: 1px solid var(--border);
+            box-shadow: 0 1px 3px rgba(15, 23, 42, .08);
             border-radius: 12px;
             padding: 20px;
         }
@@ -146,6 +149,7 @@
         .table-card {
             background: var(--surface);
             border: 1px solid var(--border);
+            box-shadow: 0 1px 3px rgba(15, 23, 42, .08);
             border-radius: 12px;
             padding: 20px;
             margin-bottom: 24px;
@@ -174,7 +178,7 @@
             padding: 6px 12px; font-size: 13px; cursor: pointer;
         }
         .mql-filter-btn.active { background: #3b82f6; border-color: #3b82f6; color: #fff; }
-        .mql-leads-link { color: #60a5fa; text-decoration: none; }
+        .mql-leads-link { color: #1d4ed8; text-decoration: none; }
         #mql-leads-section th, #mql-leads-section td { white-space: nowrap; }
         /* 목록 스크롤 시 머리글 고정 */
         #mql-leads-section thead th {
@@ -193,15 +197,15 @@
             font-size: 12px;
             font-weight: 500;
         }
-        .stage-badge.ql { background: #1e3a5f; color: #60a5fa; }
-        .stage-badge.disc { background: #1a3636; color: #5eead4; }
-        .stage-badge.appt { background: #3b2f1a; color: #fbbf24; }
-        .stage-badge.opp { background: #2d1f4e; color: #c084fc; }
-        .stage-badge.prop { background: #1f2d1f; color: #86efac; }
-        .stage-badge.nego { background: #3b1f1f; color: #fca5a5; }
-        .stage-badge.won { background: #14532d; color: #86efac; }
-        .stage-badge.lost { background: #3f1d1d; color: #f87171; }
-        .stage-badge.pend { background: #27303f; color: #94a3b8; }
+        .stage-badge.ql { background: #dbeafe; color: #1d4ed8; }
+        .stage-badge.disc { background: #ccfbf1; color: #0f766e; }
+        .stage-badge.appt { background: #fef3c7; color: #b45309; }
+        .stage-badge.opp { background: #f3e8ff; color: #7e22ce; }
+        .stage-badge.prop { background: #ecfccb; color: #4d7c0f; }
+        .stage-badge.nego { background: #ffedd5; color: #c2410c; }
+        .stage-badge.won { background: #dcfce7; color: #15803d; }
+        .stage-badge.lost { background: #fee2e2; color: #b91c1c; }
+        .stage-badge.pend { background: #f1f5f9; color: #475569; }
 
         /* ── 카드현황 (담당자별 딜 보드) ── */
         .board-owners { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
@@ -218,7 +222,7 @@
         .deal-card-foot .deal-card-act { margin-top: 0; }
         .deal-card-owner {
             display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 6px;
-            background: #1e3a5f; color: #bfdbfe; border: 1px solid #1e40af;
+            background: #dbeafe; color: #1e40af; border: 1px solid #1d4ed8; font-weight: 600;
         }
         /* 화면 폭에 6열이 들어가게 열 너비를 나눔 (너무 좁아지면 170px에서 멈추고 가로 스크롤) */
         .board { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; align-items: flex-start;
@@ -226,13 +230,13 @@
         .board::-webkit-scrollbar { display: none; }  /* 아래 스크롤바 숨김: 위쪽 스크롤바(.board-scroll-top)로 조작 */
         .board-scroll-top { overflow-x: auto; overflow-y: hidden; height: 14px; margin-bottom: 6px; }
         .board-scroll-top > div { height: 1px; }
-        .board-scroll-top { scrollbar-width: auto; scrollbar-color: #64748b #1e293b; }
+        .board-scroll-top { scrollbar-width: auto; scrollbar-color: #94a3b8 #e2e8f0; }
         .board-scroll-top::-webkit-scrollbar { height: 12px; }
-        .board-scroll-top::-webkit-scrollbar-track { background: #1e293b; border-radius: 6px; }
-        .board-scroll-top::-webkit-scrollbar-thumb { background: #64748b; border-radius: 6px; }
-        .board-scroll-top::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        .board-scroll-top::-webkit-scrollbar-track { background: #e2e8f0; border-radius: 6px; }
+        .board-scroll-top::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 6px; }
+        .board-scroll-top::-webkit-scrollbar-thumb:hover { background: #64748b; }
         .board-col {
-            flex: 0 0 calc((100% - 50px) / 6); min-width: 170px; background: var(--surface);
+            flex: 0 0 calc((100% - 50px) / 6); min-width: 170px; background: var(--surface2);
             border: 1px solid var(--border); border-radius: 12px;
             display: flex; flex-direction: column; max-height: 720px;
         }
@@ -244,10 +248,10 @@
         .board-col-head .cnt { color: var(--text-muted); font-weight: 500; }
         .board-col-body { padding: 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
         .deal-card {
-            background: var(--surface2); border: 1px solid var(--border);
+            background: #ffffff; border: 1px solid var(--border); box-shadow: 0 1px 2px rgba(15, 23, 42, .06);
             border-radius: 10px; padding: 10px;
         }
-        .deal-card-name { color: #60a5fa; font-weight: 700; font-size: 13px; text-decoration: none; line-height: 1.4; }
+        .deal-card-name { color: #1d4ed8; font-weight: 700; font-size: 13px; text-decoration: none; line-height: 1.4; }
         .deal-card-name:hover { text-decoration: underline; }
         .deal-card-desc {
             font-size: 12px; color: var(--text); margin-top: 5px; line-height: 1.5;
@@ -258,27 +262,27 @@
             display: inline-block; margin-top: 10px; font-size: 11px;
             padding: 2px 7px; border-radius: 6px; border: 1px solid var(--border); color: var(--text-muted);
         }
-        .deal-card-act.warn { color: #fbbf24; border-color: #78350f; }
-        .deal-card-act.stale { color: #f87171; border-color: #7f1d1d; }
-        .title-total { color: #60a5fa; font-weight: 700; margin-left: 6px; }
+        .deal-card-act.warn { color: #b45309; border-color: #f59e0b; background: #fffbeb; font-weight: 600; }
+        .deal-card-act.stale { color: #b91c1c; border-color: #ef4444; background: #fef2f2; font-weight: 600; }
+        .title-total { color: #1d4ed8; font-weight: 700; margin-left: 6px; }
         /* MQL 근거 탭 */
         .mqlraw-table th, .mqlraw-table td { white-space: nowrap; font-size: 12.5px; padding: 6px 8px; vertical-align: top; }
         .mqlraw-table thead tr:first-child th { position: sticky; top: 0; z-index: 3; }
         .mqlraw-table thead tr:nth-child(2) th { position: sticky; top: 31px; z-index: 3; background: var(--surface); }
         .mqlraw-table tr.band th { text-align: center; font-weight: 700; font-size: 13px; height: 31px; box-sizing: border-box; }
-        .mqlraw-table .band-left { background: #14532d; color: #bbf7d0; }
-        .mqlraw-table .band-right { background: #3b0764; color: #e9d5ff; }
+        .mqlraw-table .band-left { background: #15803d; color: #ffffff; }
+        .mqlraw-table .band-right { background: #7e22ce; color: #ffffff; }
         .mqlraw-table th.gap, .mqlraw-table td.gap { width: 10px; min-width: 10px; padding: 0; background: var(--bg); border: none; }
-        .mqlraw-table tbody tr.grp-start td:not(.gap) { border-top: 2px solid #475569; }
+        .mqlraw-table tbody tr.grp-start td:not(.gap) { border-top: 2px solid #94a3b8; }
         .mqlraw-table td.co { background: rgba(168, 85, 247, 0.06); white-space: normal; min-width: 110px; }
         .mqlraw-table td.co-deals { white-space: normal; min-width: 200px; }
-        .mqlraw-table .tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 4px; background: #334155; color: #cbd5e1; }
-        .mqlraw-table .tag.sql { background: #166534; color: #bbf7d0; }
-        .mqlraw-table .tag.no { background: #3f3f46; color: #a1a1aa; }
-        .mqlraw-table a { color: #93c5fd; text-decoration: none; }
+        .mqlraw-table .tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 4px; background: #e2e8f0; color: #334155; }
+        .mqlraw-table .tag.sql { background: #dcfce7; color: #166534; font-weight: 600; }
+        .mqlraw-table .tag.no { background: #f1f5f9; color: #64748b; }
+        .mqlraw-table a { color: #1d4ed8; text-decoration: none; }
         /* ── 매출현황 탭 ── */
         .rev-source { font-size: 12px; color: var(--text-muted); margin-bottom: 16px; }
-        .rev-error { background: #3f1d1d; border: 1px solid #7f1d1d; color: #fecaca; border-radius: 12px; padding: 16px 20px; margin-bottom: 24px; font-size: 14px; line-height: 1.6; }
+        .rev-error { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 12px; padding: 16px 20px; margin-bottom: 24px; font-size: 14px; line-height: 1.6; }
         .rev-section { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0 16px; }
         .rev-section h2 { font-size: 17px; font-weight: 700; margin-right: 8px; }
         .rev-section .from { font-size: 12px; color: var(--text-muted); margin-right: auto; }
@@ -302,21 +306,21 @@
         .ro-table .tw { display: inline-block; width: 14px; color: var(--text-muted); }
         .ro-table td.l { overflow: hidden; text-overflow: ellipsis; }
         .ro-table .sub { color: var(--text-muted); font-weight: 400; font-size: 11.5px; margin-left: 6px; }
-        .ro-table tr.lv0.focus td { box-shadow: inset 3px 0 0 #3b82f6; }
+        .ro-table tr.lv0.focus td { background: #dbeafe; } .ro-table tr.lv0.focus td:first-child { box-shadow: inset 4px 0 0 #2563eb; }
         .ro-chg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
         .ro-chg-h { font-size: 13.5px; margin: 0 0 8px; }
-        .ro-chg-h.up { color: #4ade80; } .ro-chg-h.down { color: #f87171; }
+        .ro-chg-h.up { color: #15803d; } .ro-chg-h.down { color: #dc2626; }
         .ro-chg-h span { color: var(--text-muted); font-weight: 400; font-size: 12px; margin-left: 6px; }
         .ro-chg { width: 100%; }
         .ro-chg td.l { white-space: normal; }
-        .ro-chg td.pos { color: #4ade80; } .ro-chg td.neg { color: #f87171; }
+        .ro-chg td.pos { color: #15803d; } .ro-chg td.neg { color: #dc2626; }
         .ro-chg .empty { color: var(--text-muted); text-align: center; }
         /* 제품별 월 매출표: 월 열을 같은 너비로 고정해 위 그래프 막대와 세로로 맞춤 */
         #rev-product-table { table-layout: fixed; width: 100%; min-width: 900px; }
-        .rate-good { color: #86efac; } .rate-mid { color: #fcd34d; } .rate-low { color: #fca5a5; }
+        .rate-good { color: #15803d; } .rate-mid { color: #b45309; } .rate-low { color: #b91c1c; }
         .unit-note { font-size: 12px; color: var(--text-muted); font-weight: 400; margin-left: 8px; }
         .chart-note { font-size: 12px; color: var(--text-muted); margin: -10px 0 12px; line-height: 1.5; }
-        .chart-note b { color: #fde047; font-weight: 600; margin-right: 4px; }
+        .chart-note b { color: #b45309; font-weight: 600; margin-right: 4px; }
         .board-empty { color: var(--text-muted); font-size: 13px; text-align: center; padding: 16px 0; }
         .moves-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
         .moves-head h3 { margin: 0 8px 0 0; }
@@ -331,14 +335,14 @@
         .move-stage .arrow { color: var(--text-muted); margin: 0 6px; }
         .move-to { font-weight: 700; }
         /* 단계별 색상: Pending·Lost는 빨강, 나머지는 단계마다 다른 색 */
-        .stg-qualified { color: #60a5fa; }
-        .stg-discovery { color: #22d3ee; }
-        .stg-appointment { color: #a78bfa; }
-        .stg-opportunity { color: #f472b6; }
-        .stg-proposal { color: #a3e635; }
-        .stg-negotiation { color: #fb923c; }
-        .stg-won { color: #34d399; }
-        .stg-bad { color: #f87171; }
+        .stg-qualified { color: #1d4ed8; }
+        .stg-discovery { color: #0e7490; }
+        .stg-appointment { color: #6d28d9; }
+        .stg-opportunity { color: #be185d; }
+        .stg-proposal { color: #4d7c0f; }
+        .stg-negotiation { color: #c2410c; }
+        .stg-won { color: #047857; }
+        .stg-bad { color: #dc2626; }
         .move-reason { font-size: 13px; line-height: 1.5; min-width: 240px; }
 
         /* ── Drill-down Panel ── */
@@ -422,7 +426,7 @@
 
         /* ── Alert Card ── */
         .alert-card {
-            background: #7f1d1d20;
+            background: #fef2f2;
             border: 1px solid #dc2626;
             border-radius: 12px;
             padding: 16px 20px;
@@ -437,8 +441,8 @@
 
         /* ── Urgent Badge ── */
         .urgent-badge {
-            background: #dc262620;
-            color: #fca5a5;
+            background: #fee2e2;
+            color: #b91c1c;
             font-size: 11px;
             padding: 2px 6px;
             border-radius: 4px;
@@ -1095,13 +1099,13 @@ function channelColor(ch) {
     return CHANNEL_PALETTE[i % CHANNEL_PALETTE.length];
 }
 const STAGE_COLORS = {
-    'Qualified Lead': '#60a5fa',
-    'Discovery': '#5eead4',
-    'Appointment': '#fbbf24',
-    'Opportunity': '#c084fc',
-    'Proposal': '#86efac',
-    'Negotiation': '#fca5a5',
-    'Closed Won': '#22c55e',
+    'Qualified Lead': '#3b82f6',
+    'Discovery': '#14b8a6',
+    'Appointment': '#f59e0b',
+    'Opportunity': '#a855f7',
+    'Proposal': '#84cc16',
+    'Negotiation': '#f97316',
+    'Closed Won': '#16a34a',
     'Pending': '#94a3b8',
 };
 
@@ -1169,8 +1173,8 @@ function getPeriodLabels() {
 const PERIOD = getPeriodLabels();
 
 // ── Chart defaults ──
-Chart.defaults.color = '#94a3b8';
-Chart.defaults.borderColor = '#334155';
+Chart.defaults.color = '#334155';
+Chart.defaults.borderColor = '#e2e8f0';
 Chart.defaults.font.family = "'Segoe UI', sans-serif";
 
 // ── Stacked bar 합계 라벨 플러그인 ──
@@ -1191,9 +1195,9 @@ const rateLabelPlugin = {
                 ctx.font = 'bold 11px Segoe UI';
                 const w = ctx.measureText(text).width + 8, h = 16;
                 const x = pt.x - w / 2, y = pt.y - 8 - h;
-                ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';  // 막대 위에서도 읽히도록 어두운 배경
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';  // 막대 위에서도 읽히도록 흰 배경
                 ctx.fillRect(x, y, w, h);
-                ctx.fillStyle = '#fbbf24';
+                ctx.fillStyle = '#b45309';
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
                 ctx.fillText(text, pt.x, y + h / 2);
@@ -1233,8 +1237,8 @@ const stackedTotalPlugin = {
 
             const label = isCurrency ? fmtM(total) : fmt(total);
             ctx.save();
-            ctx.font = '11px Segoe UI';
-            ctx.fillStyle = '#e2e8f0';
+            ctx.font = 'bold 11px Segoe UI';
+            ctx.fillStyle = '#0f172a';
 
             if (isHorizontal) {
                 const x = lastBar.x + 6;
@@ -1482,7 +1486,7 @@ async function loadMonthlyRevenue() {
                 tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ' + fmt(ctx.parsed.y) + '원' } }
             },
             scales: {
-                y: { stacked: true, ticks: { callback: v => fmtM(v) }, grid: { color: '#1e293b' } },
+                y: { stacked: true, ticks: { callback: v => fmtM(v) }, grid: { color: '#e2e8f0' } },
                 x: { stacked: true, grid: { display: false } }
             }
         }
@@ -1531,7 +1535,7 @@ async function loadOwnerPerformance() {
                 tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ' + fmt(ctx.parsed.x) + '원' } }
             },
             scales: {
-                x: { stacked: true, ticks: { callback: v => fmtM(v) }, grid: { color: '#1e293b' } },
+                x: { stacked: true, ticks: { callback: v => fmtM(v) }, grid: { color: '#e2e8f0' } },
                 y: { stacked: true, grid: { display: false } }
             }
         }
@@ -1563,7 +1567,7 @@ async function loadOwnerPerformance() {
             scales: {
                 y: {
                     ticks: { callback: (v) => fmtM(v) },
-                    grid: { color: '#1e293b' },
+                    grid: { color: '#e2e8f0' },
                 },
                 x: { grid: { display: false } }
             }
@@ -1643,7 +1647,7 @@ async function loadPipelineFunnel() {
                 tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ' + ctx.parsed.y + '건' } }
             },
             scales: {
-                y: { stacked: true, grid: { color: '#1e293b' } },
+                y: { stacked: true, grid: { color: '#e2e8f0' } },
                 x: { stacked: true, grid: { display: false } }
             }
         }
@@ -1757,7 +1761,7 @@ async function loadExpectedRevenue() {
                 tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ' + fmt(ctx.parsed.x) + '원' } }
             },
             scales: {
-                x: { ticks: { callback: v => fmtM(v) }, grid: { color: '#1e293b' } },
+                x: { ticks: { callback: v => fmtM(v) }, grid: { color: '#e2e8f0' } },
                 y: { grid: { display: false } }
             }
         }
@@ -1785,7 +1789,7 @@ async function loadExpectedRevenue() {
                 tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ' + fmt(ctx.parsed.y) + '원' } }
             },
             scales: {
-                y: { stacked: true, ticks: { callback: v => fmtM(v) }, grid: { color: '#1e293b' } },
+                y: { stacked: true, ticks: { callback: v => fmtM(v) }, grid: { color: '#e2e8f0' } },
                 x: { stacked: true, grid: { display: false } }
             }
         }
@@ -2030,7 +2034,7 @@ function renderRoDetail(o) {
                     footer: items => '합계: ' + fmt(items.reduce((a, it) => a + it.parsed.y, 0)) + '원' } },
             },
             scales: { x: { stacked: true, grid: { display: false } },
-                      y: { stacked: true, ticks: { callback: v => fmtM(v) }, grid: { color: '#334155' } } },
+                      y: { stacked: true, ticks: { callback: v => fmtM(v) }, grid: { color: '#e2e8f0' } } },
         },
     });
 
@@ -2043,24 +2047,34 @@ function renderRoDetail(o) {
     const gv = roState.gprod === '전체' ? ownerVals : byProd.get(roState.gprod);
     const rate = gv.map((v, i) => (i === 0 || i > last || !gv[i - 1]) ? null : Math.round((v - gv[i - 1]) / gv[i - 1] * 1000) / 10);
     const tag = gv.map((v, i) => (i > 0 && i <= last && !gv[i - 1] && v) ? '신규' : null);
-    const baseColor = roState.gprod === '전체' ? '#3b82f6' : revColor(roState.gprod);
+    // 플러스는 모든 제품에서 파란색 (제품 색을 쓰면 Analytics처럼 빨간 제품은 마이너스와 구분되지 않음)
+    const baseColor = '#3b82f6';
     if (charts.roGrowth) charts.roGrowth.destroy();
     const RED = '#ef4444';
     charts.roGrowth = new Chart(document.getElementById('chart-ro-growth'), {
         type: 'line',
         data: { labels: months, datasets: [{ label: `${roState.gprod} 성장률`, data: rate,
-                borderColor: baseColor, borderWidth: 2.5, tension: 0, fill: false,  // 곡선은 값보다 튀어 보여 직선으로
-                // 마이너스 구간(도착점이 0 미만)의 선과 점은 빨간색
-                segment: { borderColor: c => c.p1.parsed.y < 0 ? RED : baseColor },
+                borderWidth: 2.5, tension: 0, fill: false,  // 곡선은 값보다 튀어 보여 직선으로
+                // 선 색: 0% 위는 파란색, 0% 아래는 빨간색 (선이 0%를 지나는 지점에서 바뀜)
+                borderColor: c => {
+                    const { chart } = c, area = chart.chartArea;
+                    if (!area) return baseColor;
+                    const y0 = chart.scales.y.getPixelForValue(0) + 2;  // 0%에 딱 붙은 선은 파란색으로 (선 두께만큼 아래에서 전환)
+                    const f = Math.min(1, Math.max(0, (y0 - area.top) / (area.bottom - area.top)));
+                    const g = chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+                    g.addColorStop(0, baseColor); g.addColorStop(f, baseColor);
+                    g.addColorStop(f, RED); g.addColorStop(1, RED);
+                    return g;
+                },
                 pointRadius: 4, pointHoverRadius: 6,
                 pointBackgroundColor: rate.map(v => v != null && v < 0 ? RED : baseColor),
                 pointBorderColor: rate.map(v => v != null && v < 0 ? RED : baseColor) }] },
         options: {
-            responsive: true, maintainAspectRatio: false, layout: { padding: { top: 22, bottom: 4 } },
+            responsive: true, maintainAspectRatio: false, layout: { padding: { top: 22, bottom: 18, left: 8, right: 24 } },
             plugins: { legend: { display: false }, tooltip: { callbacks: {
                 label: c => `${c.parsed.y > 0 ? '+' : ''}${c.parsed.y}% (${fmtM(gv[c.dataIndex - 1])} → ${fmtM(gv[c.dataIndex])})` } } },
-            scales: { x: { grid: { display: false } },
-                      y: { ticks: { callback: v => v + '%' }, grid: { color: c => c.tick.value === 0 ? '#94a3b8' : '#334155' } } },
+            scales: { x: { grid: { display: false }, offset: true },
+                      y: { grace: '12%', ticks: { callback: v => v + '%' }, grid: { color: c => c.tick.value === 0 ? '#64748b' : '#e2e8f0' } } },
         },
         plugins: [{ id: 'roGrowthLabel', afterDatasetsDraw(chart) {
             const { ctx } = chart, meta = chart.getDatasetMeta(0), y0 = chart.scales.y.getPixelForValue(0);
@@ -2068,10 +2082,10 @@ function renderRoDetail(o) {
             meta.data.forEach((bar, i) => {
                 const v = rate[i];
                 if (v == null) {
-                    if (tag[i]) { ctx.fillStyle = '#a5b4fc'; ctx.textBaseline = 'bottom'; ctx.fillText('신규', bar.x, y0 - 4); }
+                    if (tag[i]) { ctx.fillStyle = '#4f46e5'; ctx.textBaseline = 'bottom'; ctx.fillText('신규', bar.x, y0 - 4); }
                     return;
                 }
-                ctx.fillStyle = v < 0 ? '#f87171' : '#e2e8f0';
+                ctx.fillStyle = v < 0 ? '#dc2626' : '#0f172a';
                 ctx.textBaseline = v < 0 ? 'top' : 'bottom';
                 ctx.fillText(`${v > 0 ? '+' : ''}${v}%`, bar.x, v < 0 ? bar.y + 7 : bar.y - 7);
             });
@@ -2106,7 +2120,7 @@ function renderRoDetail(o) {
     const prevT = ownerVals[mi - 1], curT = ownerVals[mi], d = curT - prevT;
     document.getElementById('ro-d-chg-sum').innerHTML =
         `${esc(pm)} <b title="${won(prevT)}">${mil1(prevT)}</b> → ${esc(cm)} <b title="${won(curT)}">${mil1(curT)}</b> 백만원 · `
-        + `<b style="color:${d < 0 ? '#f87171' : '#4ade80'}" title="${won(d)}">${sgn(d)}</b>`
+        + `<b style="color:${d < 0 ? '#dc2626' : '#15803d'}" title="${won(d)}">${sgn(d)}</b>`
         + ` <span style="color:var(--text-muted)">(추가 ${sgn(dsum(added))} · 사라짐 ${sgn(dsum(lost))} · 금액 변동 ${sgn(dsum(changed))})</span>`;
     const tbl = (id, list, cols) => {
         document.getElementById(id).innerHTML = '<thead><tr><th class="l">제품</th><th class="l">거래처</th>' + cols.map(c => `<th>${c[0]}</th>`).join('') + '</tr></thead><tbody>'
@@ -2169,7 +2183,7 @@ function renderRevDashboard(d, company) {
             labels: m.rows.map(r => r.month),
             datasets: products.map(p => ({
                 label: p, data: m.rows.map(r => r.values[p] || 0),
-                backgroundColor: revColor(p), borderColor: '#1e293b', borderWidth: { top: 2 }, borderRadius: 4, borderSkipped: 'bottom',
+                backgroundColor: revColor(p), borderColor: '#ffffff', borderWidth: { top: 2 }, borderRadius: 4, borderSkipped: 'bottom',
             })),
         },
         options: {
@@ -2190,7 +2204,7 @@ function renderRevDashboard(d, company) {
             onResize: () => requestAnimationFrame(alignRevChart),
             scales: {
                 // 막대 영역 왼쪽 끝 = 아래 표 1월 열 시작점 (alignRevChart가 $align에 넣은 값)
-                y: { stacked: true, ticks: { callback: v => fmtM(v) }, grid: { color: '#334155' },
+                y: { stacked: true, ticks: { callback: v => fmtM(v) }, grid: { color: '#e2e8f0' },
                      afterFit: s => { const a = s.chart.$align; if (a) s.width = Math.max(a.left, s.width); } },
                 x: { stacked: true, grid: { display: false } }
             }
@@ -2300,7 +2314,7 @@ function renderRevCompany() {
                 }
             },
             scales: {
-                y: { beginAtZero: true, ticks: { callback: v => isAmt ? fmtM(v) : fmt(v) }, grid: { color: '#334155' } },
+                y: { beginAtZero: true, ticks: { callback: v => isAmt ? fmtM(v) : fmt(v) }, grid: { color: '#e2e8f0' } },
                 x: { grid: { display: false } }
             }
         }
@@ -2584,7 +2598,7 @@ function renderCardTrend() {
                        tooltip: { filter: it => it.parsed.y > 0,
                                   callbacks: { footer: items => '합계: ' + items.reduce((a, it) => a + it.parsed.y, 0) + '건' } } },
             scales: { x: { stacked: true, grid: { display: false } },
-                      y: { stacked: true, beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#334155' } } },
+                      y: { stacked: true, beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#e2e8f0' } } },
         },
     });
 
@@ -2596,7 +2610,7 @@ function renderCardTrend() {
         h += `<tr><td class="l">${esc(r.p.label)}${r.p.now ? ' <span style="color:var(--text-muted);font-weight:400">(진행 중)</span>' : ''}</td>`
            + num(r.created) + num(r.adv) + num(r.won) + num(r.lost) + num(r.pend)
            + `<td class="sum">${r.open}</td>`
-           + (d == null ? '<td class="muted">-</td>' : `<td style="color:${d > 0 ? '#4ade80' : d < 0 ? '#f87171' : 'var(--text-muted)'}">${d > 0 ? '+' : ''}${d}</td>`)
+           + (d == null ? '<td class="muted">-</td>' : `<td style="color:${d > 0 ? '#15803d' : d < 0 ? '#dc2626' : 'var(--text-muted)'}">${d > 0 ? '+' : ''}${d}</td>`)
            + num(r.cnt['Pending'] || 0) + '</tr>';
     });
     document.getElementById('trend-table').innerHTML = h + '</tbody>';
@@ -2751,7 +2765,7 @@ async function loadDailyLeads() {
                 }
             },
             scales: {
-                y: { stacked: true, beginAtZero: true, grace: '8%', ticks: { precision: 0 }, grid: { color: '#1e293b' } },
+                y: { stacked: true, beginAtZero: true, grace: '8%', ticks: { precision: 0 }, grid: { color: '#e2e8f0' } },
                 x: { stacked: true, grid: { display: false }, ticks: { autoSkip: true, maxRotation: 0 } }
             }
         }
@@ -2809,7 +2823,7 @@ function renderMonthlyChannel(json, labels) {
                 tooltip: { mode: 'index', filter: item => item.raw > 0 },
             },
             scales: {
-                y: { stacked: true, beginAtZero: true, grace: '8%', ticks: { precision: 0 }, grid: { color: '#1e293b' } },
+                y: { stacked: true, beginAtZero: true, grace: '8%', ticks: { precision: 0 }, grid: { color: '#e2e8f0' } },
                 x: { stacked: true, grid: { display: false } }
             }
         }
@@ -2844,7 +2858,7 @@ async function loadMonthlyLeads() {
                     : `${ctx.dataset.label}: ${ctx.parsed.y}건` } }
             },
             scales: {
-                y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#1e293b' }, title: { display: true, text: '건수' } },
+                y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#e2e8f0' }, title: { display: true, text: '건수' } },
                 y1: { position: 'right', beginAtZero: true, suggestedMax: 100, ticks: { callback: v => v + '%' }, grid: { display: false } },
                 x: { grid: { display: false } }
             }
@@ -2886,7 +2900,7 @@ async function loadMonthlyLeads() {
                         : `${ctx.dataset.label}: ${ctx.parsed.y}곳` } }
             },
             scales: {
-                y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#1e293b' }, title: { display: true, text: '건수' } },
+                y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#e2e8f0' }, title: { display: true, text: '건수' } },
                 // 100% 점 위 숫자가 범례와 겹치지 않게 축은 120%까지, 눈금은 100%까지만
                 y1: { position: 'right', beginAtZero: true, max: 120, ticks: { stepSize: 20, callback: v => v <= 100 ? v + '%' : '' }, grid: { display: false } },
                 x: { grid: { display: false } }
@@ -2944,8 +2958,8 @@ async function showMqlLeads(year, monthRow) {
     const mqlSum = rows.reduce((s, d) => s + (d.mql_count || 0), 0);
     document.getElementById('mql-leads-title').textContent = `${year}년 ${month}월 첫 MQL 회사 목록`;
     document.getElementById('mql-leads-summary').innerHTML =
-        `MQL 회사 <b>${fmt(rows.length)}</b>곳 · SQL 회사 <b style="color:#a855f7">${fmt(sql)}</b>곳 · ` +
-        `미전환 <b>${fmt(rows.length - sql)}</b>곳 · 전환율 <b style="color:#f59e0b">${rate}</b> · ` +
+        `MQL 회사 <b>${fmt(rows.length)}</b>곳 · SQL 회사 <b style="color:#7e22ce">${fmt(sql)}</b>곳 · ` +
+        `미전환 <b>${fmt(rows.length - sql)}</b>곳 · 전환율 <b style="color:#b45309">${rate}</b> · ` +
         `회사당 평균 MQL 연락처 <b>${rows.length ? (mqlSum / rows.length).toFixed(1) : '-'}</b>명` +
         (monthRow.co_mql !== rows.length
             ? ` <span style="color:var(--amber)">(차트 ${monthRow.co_mql}곳과 차이: 동기화 시점 확인 필요)</span>` : '');
@@ -2982,7 +2996,7 @@ function renderMqlLeads() {
             <td>${escHtml(d.owner_name || '미배정')}</td>
             <td class="right">${d.mql_count ?? 0}</td>
             <td class="right">${d.deal_count ?? 0}</td>
-            <td>${d.is_sql ? '<span style="color:#a855f7; font-weight:600">✓ 전환</span>' : '<span style="color:var(--text-muted)">미전환</span>'}</td>
+            <td>${d.is_sql ? '<span style="color:#7e22ce; font-weight:600">✓ 전환</span>' : '<span style="color:var(--text-muted)">미전환</span>'}</td>
             <td>${d.is_sql ? mqlStageCell(d) : '-'}</td>
             <td>${d.company_id ? `<a class="mql-leads-link" target="_blank" rel="noopener"
                    href="https://app.hubspot.com/contacts/${portalId}/record/0-2/${encodeURIComponent(d.company_id)}">열기 ↗</a>` : '<span style="color:var(--text-muted)" title="연결 회사가 없어 회사명으로 묶음">-</span>'}</td>
@@ -3036,7 +3050,7 @@ async function loadChannelLeads() {
         options: {
             responsive: true, maintainAspectRatio: false, indexAxis: 'y', layout: { padding: { right: 48 } },
             plugins: { stackedTotal: { display: true, currency: false }, legend: { display: false } },
-            scales: { x: { grid: { color: '#1e293b' } }, y: { grid: { display: false } } }
+            scales: { x: { grid: { color: '#e2e8f0' } }, y: { grid: { display: false } } }
         }
     });
 }
@@ -3088,7 +3102,7 @@ async function loadWeeklyActivity() {
         options: {
             responsive: true, maintainAspectRatio: false,
             plugins: { stackedTotal: { display: true, currency: false }, legend: { position: 'top' } },
-            scales: { y: { stacked: true, grid: { color: '#1e293b' } }, x: { stacked: true, grid: { display: false } } }
+            scales: { y: { stacked: true, grid: { color: '#e2e8f0' } }, x: { stacked: true, grid: { display: false } } }
         }
     });
 }
@@ -3126,7 +3140,7 @@ async function loadOwnerActivity() {
                 showActivityDrilldown(ownerName, d);
             },
             plugins: { stackedTotal: { display: true, currency: false } },
-            scales: { x: { stacked: true, grid: { color: '#1e293b' } }, y: { stacked: true, grid: { display: false } } }
+            scales: { x: { stacked: true, grid: { color: '#e2e8f0' } }, y: { stacked: true, grid: { display: false } } }
         }
     });
 }

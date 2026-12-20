@@ -106,8 +106,8 @@ if not st.session_state.authenticated:
     header { display: none !important; }
     </style>
     <div style="text-align:center;margin-top:20px;margin-bottom:10px;">
-    <h2 style="color:#e2e8f0;">Sales Dashboard</h2>
-    <p style="color:#94a3b8;font-size:13px;">로그인하여 대시보드에 접속하세요</p>
+    <h2 style="color:#0f172a;">Sales Dashboard</h2>
+    <p style="color:#475569;font-size:13px;">로그인하여 대시보드에 접속하세요</p>
     </div>
     """, unsafe_allow_html=True)
     with st.form("login"):
@@ -455,7 +455,7 @@ html_content = html_content.replace(
 # Streamlit iframe에서 높이/배경 조정
 html_content = html_content.replace(
     'min-height: 100vh;',
-    'min-height: 100%; background: #0f172a;',
+    'min-height: 100%; background: #ffffff;',
 )
 
 # 렌더링

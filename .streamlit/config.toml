@@ -8,4 +8,4 @@ enableXsrfProtection = false
 gatherUsageStats = false
 
 [theme]
-base = "dark"
+base = "light"
