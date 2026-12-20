@@ -450,12 +450,13 @@
 
 <!-- Tabs -->
 <div class="tabs">
-    <!-- 순서: 매출현황 - Sales - 카드현황 - Marketing - MQL 근거 (2026-12-19 사용자 지정) -->
-    <button class="tab-btn active" data-tab="revenue" onclick="switchTab('revenue')">매출현황</button>
-    <button class="tab-btn" data-tab="sales" onclick="switchTab('sales')">Sales</button>
-    <button class="tab-btn" data-tab="board" onclick="switchTab('board')">카드현황</button>
-    <button class="tab-btn" data-tab="marketing" onclick="switchTab('marketing')">Marketing</button>
-    <button class="tab-btn" data-tab="mqlraw" onclick="switchTab('mqlraw')">MQL 근거</button>
+    <!-- 순서: 매출_전사현황 - 매출_담당자별 - CRM_Sales - CRM_카드현황 - CRM_Marketing - CRM_MQL근거 (2026-12-20 사용자 지정) -->
+    <button class="tab-btn active" data-tab="revenue" onclick="switchTab('revenue')">매출_전사현황</button>
+    <button class="tab-btn" data-tab="revowner" onclick="switchTab('revowner')">매출_담당자별</button>
+    <button class="tab-btn" data-tab="sales" onclick="switchTab('sales')">CRM_Sales</button>
+    <button class="tab-btn" data-tab="board" onclick="switchTab('board')">CRM_카드현황</button>
+    <button class="tab-btn" data-tab="marketing" onclick="switchTab('marketing')">CRM_Marketing</button>
+    <button class="tab-btn" data-tab="mqlraw" onclick="switchTab('mqlraw')">CRM_MQL근거</button>
     <!-- Activity 탭은 현재 쓰지 않아 숨김. 다시 쓰려면 style="display:none" 제거 + streamlit_app.py 사전 조회 복구 -->
     <button class="tab-btn" data-tab="activity" onclick="switchTab('activity')" style="display:none">Activity</button>
 </div>
@@ -900,6 +901,14 @@
 </div>
 
 <!-- ═══════════════ 카드현황 TAB ═══════════════ -->
+<!-- ═══════════════ 매출_담당자별 TAB (내용은 추후 요청으로 채움) ═══════════════ -->
+<div class="tab-content" id="tab-revowner">
+    <div class="table-card">
+        <h3>매출_담당자별</h3>
+        <div style="color:var(--text-muted); font-size:13px; padding:24px 0">준비 중입니다.</div>
+    </div>
+</div>
+
 <div class="tab-content" id="tab-board">
     <div class="board-owners" id="board-owners"></div>
     <div id="board-summary" style="font-size:13px; color:var(--text-muted); margin-bottom:12px"></div>
