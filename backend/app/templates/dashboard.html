@@ -224,6 +224,7 @@
             padding: 8px 14px; font-size: 14px; cursor: pointer;
         }
         .board-owner-btn .cnt { font-size: 12px; margin-left: 6px; opacity: .8; }
+        .board-owner-btn .odot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; border: 1px solid #fff; }
         .board-owner-btn.active { background: #3b82f6; border-color: #3b82f6; color: #fff; }
         .board-owner-btn.all { font-weight: 700; }
         .board-owners .sep { width: 1px; background: var(--border); margin: 4px 4px; }
@@ -2633,7 +2634,7 @@ async function loadDealBoard() {
         `모두 선택<span class="cnt">${total}</span></button><span class="sep"></span>` +
         owners.map(o =>
             `<button class="board-owner-btn ${boardState.owners.has(o) ? 'active' : ''}" data-owner="${escHtml(o)}">` +
-            `${escHtml(o)}<span class="cnt">${counts[o] || 0}</span></button>`).join('');
+            `<span class="odot" style="background:${ownerTag(o).bd}"></span>${escHtml(o)}<span class="cnt">${counts[o] || 0}</span></button>`).join('');
     document.querySelectorAll('.board-owner-btn').forEach(b =>
         b.addEventListener('click', () => {
             if (b.dataset.all) {
@@ -2843,6 +2844,25 @@ function renderStageMoves() {
     }).join('') : `<tr><td colspan="5" style="text-align:center; color:var(--text-muted)">최근 ${json.move_days || 30}일 동안 단계 이동이 없습니다</td></tr>`;
 }
 
+// 담당자 네임텍 색: 담당자마다 다른 색 (최근 활동 태그의 노랑·빨강과 겹치지 않는 색만 사용)
+const OWNER_TAGS = [
+    { bg: '#dbeafe', fg: '#1e40af', bd: '#2563eb' },  // 파랑
+    { bg: '#dcfce7', fg: '#166534', bd: '#16a34a' },  // 초록
+    { bg: '#f3e8ff', fg: '#6b21a8', bd: '#9333ea' },  // 보라
+    { bg: '#ccfbf1', fg: '#115e59', bd: '#0d9488' },  // 청록
+    { bg: '#fce7f3', fg: '#9d174d', bd: '#db2777' },  // 분홍
+    { bg: '#ffedd5', fg: '#9a3412', bd: '#ea580c' },  // 주황
+    { bg: '#e0e7ff', fg: '#3730a3', bd: '#4f46e5' },  // 남색
+    { bg: '#f1f5f9', fg: '#334155', bd: '#64748b' },  // 회색
+];
+function ownerTag(o) {
+    const list = (boardState.json && boardState.json.owners) || [];
+    let i = list.indexOf(o);
+    if (i < 0) i = [...(o || '')].reduce((h, c) => h + c.charCodeAt(0), 0);
+    return OWNER_TAGS[i % OWNER_TAGS.length];
+}
+function ownerTagCss(o) { const t = ownerTag(o); return `background:${t.bg}; color:${t.fg}; border-color:${t.bd}`; }
+
 function renderDealBoard() {
     const json = boardState.json;
     const cards = (json.data || []).filter(d => boardState.owners.has(d.owner));
@@ -2862,7 +2882,7 @@ function renderDealBoard() {
                    href="https://app.hubspot.com/contacts/${json.portal_id}/record/0-3/${encodeURIComponent(d.id)}">${escHtml(d.name || '(이름 없음)')}</a>
                 <div class="deal-card-desc ${d.description ? '' : 'empty'}" title="${escHtml(d.description || '')}">${escHtml(d.description || '거래 설명 없음')}</div>
                 <div class="deal-card-foot">
-                    <span class="deal-card-owner">${escHtml(d.owner || '담당자 없음')}</span>
+                    <span class="deal-card-owner" style="${ownerTagCss(d.owner)}">${escHtml(d.owner || '담당자 없음')}</span>
                     <span class="deal-card-act ${cls}">최근 활동 · ${rt ? rt.text : '없음'}</span>
                 </div>
             </div>`;

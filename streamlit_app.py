@@ -93,12 +93,120 @@ from app.models.raw import RawDeal
 # ── 페이지 설정 ──
 st.set_page_config(page_title="HubSpot Sales Dashboard", page_icon="📊", layout="wide")
 
+# ── 로그인 유지 쿠키 (6시간) · 20분 무동작 자동 로그아웃 ──
+# 로그인 정보는 서명한 토큰을 브라우저 쿠키(wm_session)에 6시간 저장해 새로고침·재배포 뒤에도 유지한다.
+# 마지막 동작 시각은 wm_last 쿠키에 남기고, 20분 동안 동작이 없으면 쿠키를 지우고 로그인 화면으로 돌아간다.
+import hashlib as _hl
+import time as _time
+import jwt as _jwt
+import streamlit.components.v1 as _components
+
+SESSION_COOKIE = "wm_session"
+LAST_COOKIE = "wm_last"
+SESSION_HOURS = 6
+IDLE_MINUTES = 20
+
+
+def _cookie_key() -> str:
+    # 기본 JWT 비밀값은 저장소에 공개돼 있으므로 HubSpot 토큰(배포 비밀값)과 섞어 서명 키를 만든다
+    from app.config import settings as _settings
+    raw = f"{_settings.jwt_secret_key}|{os.environ.get('HUBSPOT_ACCESS_TOKEN', '')}|{os.environ.get('ADMIN_PASSWORD', '')}"
+    return _hl.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _make_session_token(user: dict) -> tuple[str, int]:
+    exp = int(_time.time()) + SESSION_HOURS * 3600
+    tok = _jwt.encode({"sub": user["username"], "exp": exp}, _cookie_key(), algorithm="HS256")
+    return tok, exp
+
+
+def _user_from_cookie() -> dict | None:
+    try:
+        cookies = st.context.cookies
+    except Exception:
+        return None
+    tok = cookies.get(SESSION_COOKIE)
+    if not tok:
+        return None
+    try:
+        last = int(cookies.get(LAST_COOKIE) or 0)
+    except ValueError:
+        last = 0
+    if last and _time.time() - last / 1000 > IDLE_MINUTES * 60:
+        return None  # 브라우저를 닫아 둔 사이 20분이 지났으면 다시 로그인
+    try:
+        data = _jwt.decode(tok, _cookie_key(), algorithms=["HS256"])
+    except Exception:
+        return None
+    from app.auth import _load_users
+    u = _load_users().get(data.get("sub"))
+    if not u:
+        return None
+    return {"username": data["sub"], "name": u.get("name", data["sub"]), "role": u.get("role", "viewer"),
+            "_token": tok, "_exp": int(data["exp"])}
+
+
+def _cookie_js(body: str) -> None:
+    """앱 페이지(부모 문서)에서 스크립트를 실행한다. 높이 0 iframe은 화면에서 숨긴다."""
+    st.markdown('<style>.element-container:has(iframe[height="0"]), div[data-testid="stElementContainer"]:has(iframe[height="0"]) { display: none; }</style>',
+                unsafe_allow_html=True)
+    _components.html(f"<script>(function(){{ const P = window.parent, D = P.document; {body} }})();</script>", height=0)
+
+
+def _clear_cookie_js() -> str:
+    return (f"D.cookie = '{SESSION_COOKIE}=; max-age=0; path=/; SameSite=Lax';"
+            f"D.cookie = '{LAST_COOKIE}=; max-age=0; path=/; SameSite=Lax';")
+
+
+def _session_js(token: str, exp: int) -> str:
+    """로그인 쿠키 저장 + 20분 무동작 감시 (부모 문서에 한 번만 설치)."""
+    idle_ms = IDLE_MINUTES * 60 * 1000
+    return f"""
+    const sec = Math.max(0, {exp} - Math.floor(Date.now() / 1000));
+    const secure = P.location.protocol === 'https:' ? '; Secure' : '';
+    if (!D.cookie.split('; ').some(c => c === '{SESSION_COOKIE}={token}'))
+        D.cookie = '{SESSION_COOKIE}={token}; max-age=' + sec + '; path=/; SameSite=Lax' + secure;
+    if (P.__wmIdle) {{ P.__wmIdle.bump(); return; }}
+    const s = D.createElement('script');
+    s.textContent = `(function () {{
+        const IDLE = {idle_ms}, D = document;
+        let last = Date.now(), saved = 0;
+        const save = () => {{ D.cookie = '{LAST_COOKIE}=' + last + '; max-age={SESSION_HOURS * 3600}; path=/; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : ''); saved = last; }};
+        const bump = () => {{ last = Date.now(); if (last - saved > 30000) save(); }};
+        const EV = ['mousedown', 'mousemove', 'keydown', 'wheel', 'touchstart', 'scroll'];
+        const hook = (doc) => {{ if (!doc || doc.__wmHooked) return; doc.__wmHooked = true; EV.forEach(e => doc.addEventListener(e, bump, {{ passive: true, capture: true }})); }};
+        // 대시보드는 iframe 안에 있어 동작이 부모로 전달되지 않으므로 iframe 문서에도 감시를 단다
+        const hookFrames = () => D.querySelectorAll('iframe').forEach(f => {{ try {{ hook(f.contentDocument); }} catch (e) {{}} }});
+        hook(D); hookFrames(); save();
+        setInterval(() => {{
+            hookFrames();
+            if (Date.now() - last > IDLE) {{
+                D.cookie = '{SESSION_COOKIE}=; max-age=0; path=/; SameSite=Lax';
+                D.cookie = '{LAST_COOKIE}=; max-age=0; path=/; SameSite=Lax';
+                location.reload();
+            }}
+        }}, 5000);
+        window.__wmIdle = {{ bump }};
+    }})();`;
+    D.head.appendChild(s);
+    """
+
+
 # ── 로그인 ──
 if "authenticated" not in st.session_state:
     st.session_state.authenticated = False
     st.session_state.user = None
 
+# 로그아웃 버튼을 누른 뒤가 아니면, 쿠키에 남은 로그인으로 바로 들어간다
+if not st.session_state.authenticated and not st.session_state.get("_logged_out"):
+    _cu = _user_from_cookie()
+    if _cu:
+        st.session_state.authenticated = True
+        st.session_state.user = _cu
+
 if not st.session_state.authenticated:
+    if st.session_state.get("_logged_out"):
+        _cookie_js(_clear_cookie_js())
     st.markdown("""
     <style>
     [data-testid="stAppViewContainer"] { padding-top: 0 !important; }
@@ -117,12 +225,18 @@ if not st.session_state.authenticated:
         if submitted:
             user = verify_password(username, password)
             if user:
+                _tok, _exp = _make_session_token(user)
                 st.session_state.authenticated = True
-                st.session_state.user = user
+                st.session_state.user = {**user, "_token": _tok, "_exp": _exp}
+                st.session_state["_logged_out"] = False
                 st.rerun()
             else:
                 st.error("아이디 또는 비밀번호가 올바르지 않습니다.")
     st.stop()
+
+# 로그인 상태: 쿠키 저장(6시간) + 20분 무동작 자동 로그아웃 감시
+if st.session_state.user.get("_token"):
+    _cookie_js(_session_js(st.session_state.user["_token"], st.session_state.user["_exp"]))
 
 # ═══════════════════════════════════════════════════════════════
 # 동기화
@@ -287,6 +401,8 @@ with col2:
 with col3:
     if st.button("로그아웃", key="logout_btn"):
         st.session_state.authenticated = False
+        st.session_state.user = None
+        st.session_state["_logged_out"] = True  # 로그인 화면에서 쿠키를 지움
         st.rerun()
 
 # 연결 정보 자동 수집은 세션당 1회만 (실패 시 무한 재실행 방지)
