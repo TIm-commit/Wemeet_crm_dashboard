@@ -214,39 +214,49 @@
         .board-owner-btn.active { background: #3b82f6; border-color: #3b82f6; color: #fff; }
         .board-owner-btn.all { font-weight: 700; }
         .board-owners .sep { width: 1px; background: var(--border); margin: 4px 4px; }
-        .deal-card-foot { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+        .deal-card-foot { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
         .deal-card-foot .deal-card-act { margin-top: 0; }
         .deal-card-owner {
-            display: inline-block; font-size: 12px; padding: 3px 8px; border-radius: 6px;
+            display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 6px;
             background: #1e3a5f; color: #bfdbfe; border: 1px solid #1e40af;
         }
-        .board { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 12px; align-items: flex-start; }
+        /* 화면 폭에 6열이 들어가게 열 너비를 나눔 (너무 좁아지면 170px에서 멈추고 가로 스크롤) */
+        .board { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; align-items: flex-start;
+                 scrollbar-width: none; }
+        .board::-webkit-scrollbar { display: none; }  /* 아래 스크롤바 숨김: 위쪽 스크롤바(.board-scroll-top)로 조작 */
+        .board-scroll-top { overflow-x: auto; overflow-y: hidden; height: 14px; margin-bottom: 6px; }
+        .board-scroll-top > div { height: 1px; }
+        .board-scroll-top { scrollbar-width: auto; scrollbar-color: #64748b #1e293b; }
+        .board-scroll-top::-webkit-scrollbar { height: 12px; }
+        .board-scroll-top::-webkit-scrollbar-track { background: #1e293b; border-radius: 6px; }
+        .board-scroll-top::-webkit-scrollbar-thumb { background: #64748b; border-radius: 6px; }
+        .board-scroll-top::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
         .board-col {
-            flex: 0 0 270px; background: var(--surface);
+            flex: 0 0 calc((100% - 50px) / 6); min-width: 170px; background: var(--surface);
             border: 1px solid var(--border); border-radius: 12px;
             display: flex; flex-direction: column; max-height: 720px;
         }
         .board-col-head {
-            padding: 12px 14px; font-size: 14px; font-weight: 700;
+            padding: 10px 12px; font-size: 13px; font-weight: 700;
             border-bottom: 1px solid var(--border);
             display: flex; justify-content: space-between;
         }
         .board-col-head .cnt { color: var(--text-muted); font-weight: 500; }
-        .board-col-body { padding: 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+        .board-col-body { padding: 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
         .deal-card {
             background: var(--surface2); border: 1px solid var(--border);
-            border-radius: 10px; padding: 12px;
+            border-radius: 10px; padding: 10px;
         }
-        .deal-card-name { color: #60a5fa; font-weight: 700; font-size: 14px; text-decoration: none; line-height: 1.4; }
+        .deal-card-name { color: #60a5fa; font-weight: 700; font-size: 13px; text-decoration: none; line-height: 1.4; }
         .deal-card-name:hover { text-decoration: underline; }
         .deal-card-desc {
-            font-size: 13px; color: var(--text); margin-top: 6px; line-height: 1.5;
+            font-size: 12px; color: var(--text); margin-top: 5px; line-height: 1.5;
             display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
         }
         .deal-card-desc.empty { color: var(--text-muted); }
         .deal-card-act {
-            display: inline-block; margin-top: 10px; font-size: 12px;
-            padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border); color: var(--text-muted);
+            display: inline-block; margin-top: 10px; font-size: 11px;
+            padding: 2px 7px; border-radius: 6px; border: 1px solid var(--border); color: var(--text-muted);
         }
         .deal-card-act.warn { color: #fbbf24; border-color: #78350f; }
         .deal-card-act.stale { color: #f87171; border-color: #7f1d1d; }
@@ -912,6 +922,7 @@
 <div class="tab-content" id="tab-board">
     <div class="board-owners" id="board-owners"></div>
     <div id="board-summary" style="font-size:13px; color:var(--text-muted); margin-bottom:12px"></div>
+    <div class="board-scroll-top" id="board-scroll-top"><div></div></div>
     <div class="board" id="board"></div>
 
     <div class="table-card" style="margin-top:20px">
@@ -2247,6 +2258,24 @@ function renderDealBoard() {
             <div class="board-col-body">${body}</div>
         </div>`;
     }).join('');
+    syncBoardScroll();
+}
+
+// 카드현황 가로 스크롤바를 보드 위쪽에 둔다: 위쪽 빈 막대의 너비를 보드 내용 너비와 같게 하고 스크롤 위치를 서로 맞춤
+function syncBoardScroll() {
+    const board = document.getElementById('board'), top = document.getElementById('board-scroll-top');
+    if (!board || !top) return;
+    top.firstElementChild.style.width = board.scrollWidth + 'px';
+    top.style.display = board.scrollWidth > board.clientWidth + 1 ? '' : 'none';
+    if (!top.dataset.bound) {
+        top.dataset.bound = '1';
+        let lock = false;
+        const link = (from, to) => from.addEventListener('scroll', () => {
+            if (lock) return; lock = true; to.scrollLeft = from.scrollLeft; requestAnimationFrame(() => { lock = false; });
+        });
+        link(top, board); link(board, top);
+        window.addEventListener('resize', () => requestAnimationFrame(syncBoardScroll));
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════
