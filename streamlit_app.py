@@ -128,11 +128,106 @@ if not st.session_state.authenticated:
 # 동기화
 # ═══════════════════════════════════════════════════════════════
 
+# ── 동기화 진행 표시: 컨테이너 트럭(우측 상단 실행 표시) · 택배차 배송 진행바 ──
+import base64 as _b64
+
+def _svg_uri(svg: str) -> str:
+    return "data:image/svg+xml;base64," + _b64.b64encode(svg.encode("utf-8")).decode("ascii")
+
+# 오른쪽으로 달리는 컨테이너 트럭 (짐칸 = 컨테이너, 오른쪽 = 운전석)
+_CONTAINER_TRUCK = _svg_uri(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 32">'
+    '<rect x="2" y="5" width="38" height="18" rx="1.5" fill="#2563eb"/>'
+    '<g stroke="#1e40af" stroke-width="1.2"><line x1="9" y1="7" x2="9" y2="21"/><line x1="16" y1="7" x2="16" y2="21"/>'
+    '<line x1="23" y1="7" x2="23" y2="21"/><line x1="30" y1="7" x2="30" y2="21"/></g>'
+    '<rect x="2" y="23" width="56" height="2.5" fill="#334155"/>'
+    '<path d="M42 23V11h9l6 6.5V23z" fill="#0ea5e9"/><path d="M45 13h5l4 4.5h-9z" fill="#e0f2fe"/>'
+    '<circle cx="11" cy="27" r="3.6" fill="#0f172a"/><circle cx="11" cy="27" r="1.4" fill="#cbd5e1"/>'
+    '<circle cx="20" cy="27" r="3.6" fill="#0f172a"/><circle cx="20" cy="27" r="1.4" fill="#cbd5e1"/>'
+    '<circle cx="50" cy="27" r="3.6" fill="#0f172a"/><circle cx="50" cy="27" r="1.4" fill="#cbd5e1"/>'
+    '</svg>')
+# 택배차 (작은 탑차)
+_PARCEL_TRUCK = _svg_uri(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 32">'
+    '<rect x="2" y="6" width="28" height="18" rx="2" fill="#f59e0b"/>'
+    '<rect x="9" y="11" width="12" height="8" rx="1" fill="#fde68a"/><path d="M15 11v8" stroke="#d97706" stroke-width="1.2"/>'
+    '<path d="M31 24V12h7l6 6v6z" fill="#2563eb"/><path d="M33 14h4.5l4 4h-8.5z" fill="#dbeafe"/>'
+    '<rect x="2" y="23" width="42" height="2" fill="#334155"/>'
+    '<circle cx="10" cy="27" r="3.6" fill="#0f172a"/><circle cx="10" cy="27" r="1.4" fill="#cbd5e1"/>'
+    '<circle cx="37" cy="27" r="3.6" fill="#0f172a"/><circle cx="37" cy="27" r="1.4" fill="#cbd5e1"/>'
+    '</svg>')
+# 물류센터 (창고)
+_WAREHOUSE = _svg_uri(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 36">'
+    '<path d="M3 14L20 4l17 10v20H3z" fill="#475569"/><path d="M3 14L20 4l17 10" fill="none" stroke="#1e293b" stroke-width="2"/>'
+    '<rect x="10" y="19" width="20" height="15" fill="#e2e8f0"/>'
+    '<g stroke="#94a3b8" stroke-width="1.2"><line x1="10" y1="23" x2="30" y2="23"/><line x1="10" y1="27" x2="30" y2="27"/><line x1="10" y1="31" x2="30" y2="31"/></g>'
+    '</svg>')
+# 고객 (집)
+_CUSTOMER = _svg_uri(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 36">'
+    '<path d="M6 17L20 5l14 12v17H6z" fill="#16a34a"/><path d="M3 18L20 3l17 15" fill="none" stroke="#14532d" stroke-width="2.5" stroke-linecap="round"/>'
+    '<rect x="16" y="22" width="8" height="12" rx="1" fill="#fef3c7"/><circle cx="22" cy="28" r="0.9" fill="#92400e"/>'
+    '</svg>')
+
+_SYNC_CSS = f"""
+<style>
+/* 우측 상단 실행 표시: 기본 아이콘 대신 달리는 컨테이너 트럭 */
+[data-testid="stStatusWidgetRunningIcon"] svg {{ display: none !important; }}
+[data-testid="stStatusWidgetRunningIcon"] {{ position: relative; width: 64px !important; height: 30px !important; overflow: hidden; }}
+[data-testid="stStatusWidgetRunningIcon"]::before {{
+    content: ""; position: absolute; left: 6px; top: 0; width: 52px; height: 26px;
+    background: url("{_CONTAINER_TRUCK}") no-repeat center / contain; animation: wm-bump .35s ease-in-out infinite alternate; }}
+[data-testid="stStatusWidgetRunningIcon"]::after {{
+    content: ""; position: absolute; left: 0; bottom: 1px; width: 200%; height: 2px;
+    background: repeating-linear-gradient(90deg, #94a3b8 0 8px, transparent 8px 16px); animation: wm-road .5s linear infinite; }}
+@keyframes wm-bump {{ from {{ transform: translateY(0); }} to {{ transform: translateY(-1.5px); }} }}
+@keyframes wm-road {{ from {{ transform: translateX(0); }} to {{ transform: translateX(-16px); }} }}
+
+/* 동기화 진행바: 물류센터 → 고객 배송 */
+.wm-deliv {{ margin: 6px 0 14px; }}
+.wm-deliv .lbl {{ font-size: 14px; color: #0f172a; margin-bottom: 6px; }}
+.wm-deliv .lbl b {{ color: #2563eb; }}
+.wm-deliv .row {{ display: flex; align-items: flex-end; gap: 10px; }}
+.wm-deliv .end {{ display: flex; flex-direction: column; align-items: center; font-size: 12px; color: #475569; flex: 0 0 64px; }}
+.wm-deliv .end img {{ width: 38px; height: 34px; }}
+.wm-deliv .road {{ position: relative; flex: 1; height: 44px; }}
+.wm-deliv .lane {{ position: absolute; left: 0; right: 0; bottom: 6px; height: 10px; border-radius: 5px; background: #e2e8f0; overflow: hidden; }}
+.wm-deliv .lane::after {{ content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 2px;
+    background: repeating-linear-gradient(90deg, #ffffff 0 12px, transparent 12px 24px); }}
+.wm-deliv .done {{ position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #93c5fd, #2563eb); border-radius: 5px; }}
+.wm-deliv .truck {{ position: absolute; bottom: 12px; width: 48px; height: 32px; transform: translateX(-50%);
+    animation: wm-bump .3s ease-in-out infinite alternate; }}
+</style>
+"""
+
+def _delivery_html(pct: float, text: str) -> str:
+    pct = max(0.0, min(1.0, pct))
+    p = round(pct * 100)
+    left = f"calc(24px + (100% - 48px) * {pct:.3f})"  # 트럭이 길 양 끝을 넘지 않게
+    head = "배송 완료!" if p >= 100 else f"배송 진행률 <b>{p}%</b>"
+    return (f'<div class="wm-deliv"><div class="lbl">📦 {head} · {text}</div><div class="row">'
+            f'<div class="end"><img src="{_WAREHOUSE}" alt="">물류센터</div>'
+            f'<div class="road"><div class="lane"><div class="done" style="width:{p}%"></div></div>'
+            f'<img class="truck" src="{_PARCEL_TRUCK}" style="left:{left}" alt=""></div>'
+            f'<div class="end"><img src="{_CUSTOMER}" alt="">고객</div></div></div>')
+
+
+class _DeliveryProgress:
+    """st.progress 대신 쓰는 배송 진행바 (progress(값, text=...) 호출 방식은 같음)."""
+    def __init__(self, pct: float, text: str):
+        self._box = st.empty()
+        self.progress(pct, text=text)
+
+    def progress(self, pct: float, text: str = ""):
+        self._box.markdown(_delivery_html(pct, text), unsafe_allow_html=True)
+
+
 def run_sync():
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     try:
-        progress = st.progress(0, text="HubSpot 데이터 동기화 중...")
+        progress = _DeliveryProgress(0, text="HubSpot 데이터 동기화 중...")
         objects = ["deals", "contacts", "companies", "meetings", "calls"]
         for i, obj in enumerate(objects):
             progress.progress(i / len(objects), text=f"동기화 중: {obj}...")
@@ -152,7 +247,7 @@ def run_sync():
             st.warning(f"딜 단계 이력: {str(e)[:150]}")
         progress.progress(0.9, text="데이터 변환 중...")
         run_full_transform()
-        progress.progress(1.0, text="완료!")
+        progress.progress(1.0, text="모든 데이터가 반영되었습니다")
     except Exception as e:
         st.error(f"동기화 오류: {str(e)[:200]}")
     finally:
@@ -173,6 +268,7 @@ if not token or token.startswith("pat-xx"):
     st.error("⚠️ HUBSPOT_ACCESS_TOKEN이 설정되지 않았습니다.")
     st.stop()
 
+st.markdown(_SYNC_CSS, unsafe_allow_html=True)
 # 헤더: 환영 문구는 왼쪽, 동기화·로그아웃 버튼은 오른쪽 끝에 붙임. 동기화 버튼은 회색.
 st.markdown("""
 <style>
