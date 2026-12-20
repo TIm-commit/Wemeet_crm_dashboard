@@ -471,6 +471,9 @@
             color: var(--accent);
             border-bottom-color: var(--accent);
         }
+        /* 아직 개선 작업 전인 탭은 흐린 회색 (선택해도 회색) */
+        .tab-btn.wip, .tab-btn.wip:hover { color: #94a3b8; }
+        .tab-btn.wip.active { color: #64748b; border-bottom-color: #94a3b8; }
         .tab-content { display: none; }
         .tab-content.active { display: block; }
 
@@ -536,7 +539,7 @@
     <!-- 순서: 매출_전사현황 - 매출_담당자별 - CRM_Sales - CRM_카드현황 - CRM_Marketing - CRM_MQL근거 (2026-12-20 사용자 지정) -->
     <button class="tab-btn active" data-tab="revenue" onclick="switchTab('revenue')">매출_전사현황</button>
     <button class="tab-btn" data-tab="revowner" onclick="switchTab('revowner')">매출_담당자별</button>
-    <button class="tab-btn" data-tab="sales" onclick="switchTab('sales')">CRM_Sales</button>
+    <button class="tab-btn wip" data-tab="sales" onclick="switchTab('sales')" title="개선 작업 전 탭">CRM_Sales</button>
     <button class="tab-btn" data-tab="board" onclick="switchTab('board')">CRM_카드현황</button>
     <button class="tab-btn" data-tab="marketing" onclick="switchTab('marketing')">CRM_Marketing</button>
     <button class="tab-btn" data-tab="mqlraw" onclick="switchTab('mqlraw')">CRM_MQL근거</button>
@@ -2365,7 +2368,8 @@ function renderRevDashboard(d, company) {
             ? `<span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${revColor(c.product)};margin-right:6px"></span>${esc(c.product)}`
             : '<span class="muted">-</span>';
         n += `<tr><td class="l">${esc(c.customer)}</td>` + (hasProd ? `<td class="l" style="font-weight:400">${prod}</td>` : '')
-           + `<td>${c.this_month ? won(c.this_month) : '-'}</td><td class="muted">${c.prev_month ? won(c.prev_month) : '-'}</td></tr>`;
+           // 100만원 이상은 백만원, 그 아래는 천원 (fmtM). 마우스를 올리면 천원 단위
+           + `<td title="${won(c.this_month)}">${c.this_month ? fmtM(c.this_month) : '-'}</td><td class="muted" title="${won(c.prev_month)}">${c.prev_month ? fmtM(c.prev_month) : '-'}</td></tr>`;
     });
     document.getElementById('rev-new-table').innerHTML = n + '</tbody>';
 }
