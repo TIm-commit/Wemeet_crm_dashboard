@@ -121,6 +121,11 @@
         .kpi-grid.three + .kpi-grid.three { margin-bottom: 24px; }
         .kpi-grid.four { grid-template-columns: repeat(4, 1fr); }
         .kpi-card.bg-gray { background: #f1f5f9; }
+        .kpi-card.kpi-link { cursor: pointer; transition: box-shadow .15s, transform .15s; }
+        .kpi-card.kpi-link:hover { box-shadow: 0 4px 14px rgba(147, 51, 234, .25); transform: translateY(-1px); }
+        .kpi-link-hint { font-size: 11px; color: var(--purple); margin-left: 4px; }
+        .chart-card.flash { animation: cardFlash 1.6s ease-out; }
+        @keyframes cardFlash { 0%, 30% { box-shadow: 0 0 0 3px #a855f7; } 100% { box-shadow: 0 0 0 0 rgba(168, 85, 247, 0); } }
         .kpi-card.bg-lemon { background: #fefce8; border-color: #fde68a; }
         .kpi-card .value.rate-ok { color: #15803d; } .kpi-card .value.rate-warn { color: #d97706; } .kpi-card .value.rate-bad { color: #dc2626; }
         .kpi-card .value .value-sub { font-size: 20px; font-weight: 600; color: var(--text-muted); margin-left: 4px; }
@@ -599,10 +604,10 @@
             <thead>
                 <tr>
                     <th>담당자</th>
-                    <th class="right">확보매출</th>
+                    <th class="right">확보매출(천원)</th>
                     <th class="right">수주 건수</th>
-                    <th class="right">파이프라인</th>
-                    <th class="right">가중금액</th>
+                    <th class="right">파이프라인(천원)</th>
+                    <th class="right">가중금액(천원)</th>
                     <th class="right">진행 건수</th>
                 </tr>
             </thead>
@@ -645,7 +650,7 @@
                 <tr>
                     <th>담당자</th>
                     <th>거래명</th>
-                    <th class="right">금액</th>
+                    <th class="right">금액(천원)</th>
                     <th>단계</th>
                     <th>제품</th>
                     <th>생성일</th>
@@ -669,8 +674,8 @@
                     <th>거래명</th>
                     <th>담당자</th>
                     <th>변경 내용</th>
-                    <th class="right">이전 금액</th>
-                    <th class="right">현재 금액</th>
+                    <th class="right">이전 금액(천원)</th>
+                    <th class="right">현재 금액(천원)</th>
                 </tr>
             </thead>
             <tbody id="deal-alerts-body"></tbody>
@@ -691,13 +696,13 @@
             <thead>
                 <tr>
                     <th>거래명</th>
-                    <th class="right"><button class="sort-btn" data-sort="amount">금액</button></th>
+                    <th class="right"><button class="sort-btn" data-sort="amount">금액(천원)</button></th>
                     <th><button class="sort-btn active" data-sort="stage">단계 ↓</button></th>
                     <th>담당자</th>
                     <th>제품</th>
                     <th class="right"><button class="sort-btn" data-sort="closedate">예상 마감일</button></th>
                     <th class="right">전환율</th>
-                    <th class="right">예상매출</th>
+                    <th class="right">예상매출(천원)</th>
                 </tr>
             </thead>
             <tbody id="drilldown-body"></tbody>
@@ -909,7 +914,7 @@
             <div class="kpi-card bg-lemon"><div class="label" id="rev-kpi-mtgt-label">월간 목표</div><div class="value" id="rev-kpi-mtgt">-</div><div class="sub" id="rev-kpi-mtgt-sub"></div></div>
             <div class="kpi-card blue bg-lemon"><div class="label" id="rev-kpi-month-label">월 매출</div><div class="value" id="rev-kpi-month">-</div><div class="sub" id="rev-kpi-month-sub"></div></div>
             <div class="kpi-card bg-lemon"><div class="label" id="rev-kpi-mrate-label">월 달성률</div><div class="value" id="rev-kpi-mrate">-</div><div class="sub" id="rev-kpi-mrate-sub"></div></div>
-            <div class="kpi-card purple"><div class="label">당월 신규 고객사</div><div class="value" id="rev-kpi-new">-</div><div class="sub" id="rev-kpi-new-sub"></div></div>
+            <div class="kpi-card purple kpi-link" id="rev-kpi-new-card" onclick="jumpToCard('rev-new-card')" title="클릭하면 아래 당월 신규 고객사 목록으로 이동"><div class="label">당월 신규 고객사 <span class="kpi-link-hint">목록 보기 ↓</span></div><div class="value" id="rev-kpi-new">-</div><div class="sub" id="rev-kpi-new-sub"></div></div>
         </div>
         <div class="charts-grid">
             <div class="chart-card full">
@@ -918,7 +923,7 @@
             </div>
         </div>
         <div class="table-card">
-            <h3>제품별 월 매출표<span class="unit-note">단위: 백만원 (숫자에 마우스를 올리면 원 단위)</span></h3>
+            <h3>제품별 월 매출표<span class="unit-note">단위: 백만원 (숫자에 마우스를 올리면 천원 단위)</span></h3>
             <div class="rev-wrap"><table class="rev-table" id="rev-product-table"></table></div>
         </div>
         <div class="charts-grid">
@@ -926,7 +931,7 @@
                 <h3>제품별 매출 상위 3 고객사</h3>
                 <table class="rev-table" id="rev-top3-table"></table>
             </div>
-            <div class="chart-card">
+            <div class="chart-card" id="rev-new-card">
                 <h3>당월 신규 고객사</h3>
                 <div class="rev-wrap"><table class="rev-table" id="rev-new-table"></table></div>
             </div>
@@ -968,7 +973,7 @@
     <div class="table-card">
         <div class="moves-head" style="flex-wrap:wrap">
             <h3 id="ro-title" style="margin:0">담당자별 매출 현황</h3>
-            <span class="unit-note">단위: 백만원 (숫자에 마우스를 올리면 원 단위)</span>
+            <span class="unit-note">단위: 백만원 (숫자에 마우스를 올리면 천원 단위)</span>
             <span style="flex:1"></span>
             <button class="mql-filter-btn" onclick="roExpand(0)">모두 접기</button>
             <button class="mql-filter-btn" onclick="roExpand(1)">제품까지 펴기</button>
@@ -1111,10 +1116,13 @@
 <script>
 const API = '';
 const fmt = (n) => new Intl.NumberFormat('ko-KR').format(Math.round(n));
+// 금액 표시: 100만원 이상은 백만원, 그 아래는 천원 (원 단위는 쓰지 않음)
 const fmtM = (n) => {
-    if (n >= 1e8) return (n / 1e8).toFixed(1) + '억';
-    if (n >= 1e4) return (n / 1e4).toFixed(0) + '만';
-    return fmt(n);
+    if (n == null || isNaN(n)) return '-';
+    if (n === 0) return '0';
+    const sg = n < 0 ? '-' : '', a = Math.abs(n);
+    if (a >= 1e6) return sg + fmt(a / 1e6) + '백만원';
+    return sg + fmt(a / 1e3) + '천원';
 };
 
 const COLORS = [
@@ -1434,7 +1442,7 @@ async function loadWeeklyNewDeals() {
         tr.innerHTML = `
             <td style="font-weight:${showOwner ? '600' : '400'}">${showOwner ? d.owner_name : ''}</td>
             <td>${d.dealname || 'ID:' + d.hs_object_id}</td>
-            <td class="right">${fmt(d.amount)}</td>
+            <td class="right">${fmtK(d.amount)}</td>
             <td>${d.dealstage || '-'}</td>
             <td>${d.product_type}</td>
             <td>${createStr}</td>
@@ -1477,8 +1485,8 @@ async function loadDealAlerts() {
             <td>${d.dealname || 'ID:' + d.hs_object_id}</td>
             <td>${d.owner_name || '-'}</td>
             <td>${d.change_description}</td>
-            <td class="right">${fmt(d.prev_amount)}</td>
-            <td class="right">${fmt(d.curr_amount)}</td>
+            <td class="right">${fmtK(d.prev_amount)}</td>
+            <td class="right">${fmtK(d.curr_amount)}</td>
         </tr>`;
     }
 }
@@ -1523,7 +1531,7 @@ async function loadMonthlyRevenue() {
             plugins: {
                 stackedTotal: { display: true, currency: true },
                 legend: { position: 'top', labels: { boxWidth: 12 } },
-                tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ' + fmt(ctx.parsed.y) + '원' } }
+                tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ' + won(ctx.parsed.y) } }
             },
             scales: {
                 y: { stacked: true, ticks: { callback: v => fmtM(v) }, grid: { color: '#e2e8f0' } },
@@ -1572,7 +1580,7 @@ async function loadOwnerPerformance() {
             plugins: {
                 stackedTotal: { display: true, currency: true },
                 legend: { position: 'top', labels: { boxWidth: 12 } },
-                tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ' + fmt(ctx.parsed.x) + '원' } }
+                tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ' + won(ctx.parsed.x) } }
             },
             scales: {
                 x: { stacked: true, ticks: { callback: v => fmtM(v) }, grid: { color: '#e2e8f0' } },
@@ -1602,7 +1610,7 @@ async function loadOwnerPerformance() {
             },
             plugins: {
                 stackedTotal: { display: true, currency: true },
-                tooltip: { callbacks: { label: (ctx) => ctx.dataset.label + ': ' + fmt(ctx.parsed.y) + '원' } }
+                tooltip: { callbacks: { label: (ctx) => ctx.dataset.label + ': ' + won(ctx.parsed.y) } }
             },
             scales: {
                 y: {
@@ -1622,10 +1630,10 @@ async function loadOwnerPerformance() {
         tr.style.cursor = 'pointer';
         tr.innerHTML = `
             <td>${d.owner_name}</td>
-            <td class="right">${fmt(d.won_amount)}</td>
+            <td class="right">${fmtK(d.won_amount)}</td>
             <td class="right">${d.won_deals}</td>
-            <td class="right">${fmt(d.pipeline_amount)}</td>
-            <td class="right">${fmt(d.weighted_amount)}</td>
+            <td class="right">${fmtK(d.pipeline_amount)}</td>
+            <td class="right">${fmtK(d.weighted_amount)}</td>
             <td class="right">${d.open_deals}</td>`;
         tr.addEventListener('click', () => {
             loadDrilldown({ owner: d.owner_name }, `${d.owner_name} — 전체 거래`);
@@ -1743,7 +1751,7 @@ async function loadProductRevenue() {
                 legend: { position: 'right', labels: { padding: 12 } },
                 tooltip: {
                     callbacks: {
-                        label: (ctx) => ctx.label + ': ' + fmt(ctx.parsed) + '원'
+                        label: (ctx) => ctx.label + ': ' + won(ctx.parsed)
                     }
                 }
             }
@@ -1798,7 +1806,7 @@ async function loadExpectedRevenue() {
             indexAxis: 'y',
             plugins: {
                 stackedTotal: { display: true, currency: true },
-                tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ' + fmt(ctx.parsed.x) + '원' } }
+                tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ' + won(ctx.parsed.x) } }
             },
             scales: {
                 x: { ticks: { callback: v => fmtM(v) }, grid: { color: '#e2e8f0' } },
@@ -1826,7 +1834,7 @@ async function loadExpectedRevenue() {
             plugins: {
                 stackedTotal: { display: true, currency: true },
                 legend: { position: 'top', labels: { boxWidth: 12, padding: 14 } },
-                tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ' + fmt(ctx.parsed.y) + '원' } }
+                tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ' + won(ctx.parsed.y) } }
             },
             scales: {
                 y: { stacked: true, ticks: { callback: v => fmtM(v) }, grid: { color: '#e2e8f0' } },
@@ -1885,7 +1893,27 @@ let revState = { json: null, year: null, metric: '매출액' };
 const revColor = productColor;
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const mil = (n) => (n == null || n === '') ? '' : new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 0 }).format(n / 1e6);
-const won = (n) => (n == null) ? '' : fmt(n) + '원';
+// KPI 카드 클릭 시 아래 카드로 이동하고 잠깐 강조
+function jumpToCard(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    // Streamlit iframe 안이면 바깥 페이지도 그 위치로 스크롤
+    try {
+        const fe = window.frameElement;
+        if (fe) {
+            let p = fe.parentElement;
+            while (p && !(p.scrollHeight > p.clientHeight && /auto|scroll/.test(getComputedStyle(p).overflowY))) p = p.parentElement;
+            const sc = p || fe.ownerDocument.scrollingElement;
+            const top = fe.getBoundingClientRect().top + el.getBoundingClientRect().top;
+            sc.scrollBy({ top: top - (window.parent.innerHeight / 3), behavior: 'smooth' });
+        }
+    } catch (e) {}
+    el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+}
+// 표 안 금액: 천원 단위 숫자
+const fmtK = (n) => (n == null || n === '') ? '-' : fmt(n / 1e3);
+const won = (n) => (n == null) ? '' : fmt(n / 1e3) + '천원';
 function rateCls(r) { return r == null ? 'muted' : r >= 100 ? 'rate-good' : r >= 80 ? 'rate-mid' : 'rate-low'; }
 function rateTxt(r) { return r == null ? '-' : r.toFixed(1) + '%'; }
 function pct(a, t) { return (a == null || !t) ? null : a / t * 100; }
@@ -2070,8 +2098,8 @@ function renderRoDetail(o) {
                 stackedTotal: { display: true, currency: true },
                 legend: { position: 'top', labels: { boxWidth: 12, padding: 14 } },
                 tooltip: { filter: it => it.parsed.y > 0, callbacks: {
-                    label: c => c.dataset.label + ': ' + fmt(c.parsed.y) + '원',
-                    footer: items => '합계: ' + fmt(items.reduce((a, it) => a + it.parsed.y, 0)) + '원' } },
+                    label: c => c.dataset.label + ': ' + won(c.parsed.y),
+                    footer: items => '합계: ' + won(items.reduce((a, it) => a + it.parsed.y, 0)) } },
             },
             scales: { x: { stacked: true, grid: { display: false } },
                       y: { stacked: true, ticks: { callback: v => fmtM(v) }, grid: { color: '#e2e8f0' } } },
@@ -2152,8 +2180,8 @@ function renderRoDetail(o) {
     [added, lost, changed].forEach(l => l.sort(byRank));
     const dsum = l => l.reduce((t, x) => t + (x.b - x.a), 0);
     // 거래처 변동은 작은 금액도 보이도록 백만원 소수 첫째 자리까지
-    // (0.1백만원이 안 되는 금액은 0으로 보이지 않게 원 단위로 표시)
-    const mil1 = v => (v && Math.abs(v) < 50000) ? fmt(v) + '원' : new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 }).format(v / 1e6);
+    // (0.1백만원이 안 되는 금액은 0으로 보이지 않게 천원 단위로 표시)
+    const mil1 = v => (v && Math.abs(v) < 50000) ? won(v) : new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 }).format(v / 1e6);
     const sgn = v => (v > 0 ? '+' : v < 0 ? '-' : '') + mil1(Math.abs(v));
     const sgnU = v => { const t = sgn(v); return t.endsWith('원') ? t : t + '백만원'; };
     const prodCell = p => `<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${revColor(p)};margin-right:6px"></span>${esc(p)}`;
@@ -2256,8 +2284,8 @@ function renderRevDashboard(d, company) {
                 tooltip: {
                     filter: it => it.parsed.y > 0,
                     callbacks: {
-                        label: ctx => ctx.dataset.label + ': ' + fmt(ctx.parsed.y) + '원',
-                        footer: items => '합계: ' + fmt(items.reduce((a, it) => a + it.parsed.y, 0)) + '원',
+                        label: ctx => ctx.dataset.label + ': ' + won(ctx.parsed.y),
+                        footer: items => '합계: ' + won(items.reduce((a, it) => a + it.parsed.y, 0)),
                     }
                 }
             },
@@ -2304,7 +2332,7 @@ function renderRevDashboard(d, company) {
             ? `<span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${revColor(c.product)};margin-right:6px"></span>${esc(c.product)}`
             : '<span class="muted">-</span>';
         n += `<tr><td class="l">${esc(c.customer)}</td>` + (hasProd ? `<td class="l" style="font-weight:400">${prod}</td>` : '')
-           + `<td>${won(c.this_month)}</td><td class="muted">${won(c.prev_month)}</td></tr>`;
+           + `<td>${c.this_month ? won(c.this_month) : '-'}</td><td class="muted">${c.prev_month ? won(c.prev_month) : '-'}</td></tr>`;
     });
     document.getElementById('rev-new-table').innerHTML = n + '</tbody>';
 }
@@ -2365,7 +2393,7 @@ function renderRevCompany() {
                 legend: { position: 'top', labels: { boxWidth: 12, padding: 14 } },
                 tooltip: {
                     callbacks: {
-                        label: ctx => ctx.dataset.label + ': ' + (ctx.parsed.y == null ? '-' : (isAmt ? fmt(ctx.parsed.y) + '원' : fmt(ctx.parsed.y) + '곳')),
+                        label: ctx => ctx.dataset.label + ': ' + (ctx.parsed.y == null ? '-' : (isAmt ? won(ctx.parsed.y) : fmt(ctx.parsed.y) + '곳')),
                         footer: items => {
                             const i = items[0].dataIndex, r = pct(act.months[i], tgt.months[i]);
                             return r == null ? '' : '달성률: ' + rateTxt(r);
@@ -3368,13 +3396,13 @@ async function loadDrilldown(params, contextLabel) {
         const closeStr = d.closedate ? new Date(d.closedate).toLocaleDateString('ko-KR') : '-';
         tbody.innerHTML += `<tr>
             <td class="deal-name" title="${d.dealname || ''}">${d.dealname || `ID: ${d.hs_object_id}`}</td>
-            <td class="right">${fmt(d.amount)}</td>
+            <td class="right">${fmtK(d.amount)}</td>
             <td><span class="stage-badge ${cls}">${d.dealstage || '미지정'}</span></td>
             <td>${d.owner_name || '미배정'}</td>
             <td>${d.product_type || '미지정'}</td>
             <td class="right">${closeStr}</td>
             <td class="right">${d.actual_rate}%</td>
-            <td class="right">${fmt(d.expected_amount)}</td>
+            <td class="right">${fmtK(d.expected_amount)}</td>
         </tr>`;
     }
 
