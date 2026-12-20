@@ -303,6 +303,9 @@
         .mqlraw-table tbody tr.grp-start td:not(.gap) { border-top: 2px solid #94a3b8; }
         .mqlraw-table td.co { background: rgba(168, 85, 247, 0.06); white-space: normal; min-width: 110px; }
         .mqlraw-table td.co-deals { white-space: normal; min-width: 200px; }
+        /* 첫 MQL일·MQL 수·SQL 열은 내용 너비로 줄여 오른쪽 SQL 딜 열이 잘리지 않게 */
+        .mqlraw-table td.co.shrink { white-space: nowrap; min-width: 0; width: 1%; }
+        .mqlraw-table th.shrink { width: 1%; }
         .mqlraw-table .tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 4px; background: #e2e8f0; color: #334155; }
         .mqlraw-table .tag.sql { background: #dcfce7; color: #166534; font-weight: 600; }
         .mqlraw-table .tag.no { background: #f1f5f9; color: #64748b; }
@@ -1058,12 +1061,12 @@
     <div class="board-scroll-top" id="board-scroll-top"><div></div></div>
     <div class="board" id="board"></div>
 
-    <!-- 선택한 담당자의 카드 수 변화 (월별: 올해, 주별: 최근 12주) -->
+    <!-- 선택한 담당자의 카드 수 변화 (주별: 최근 12주가 기본, 월별: 올해) -->
     <div class="table-card" style="margin-top:20px">
         <div class="moves-head" style="flex-wrap:wrap">
             <h3 id="trend-title" style="margin:0">카드 수 변화</h3>
-            <button class="mql-filter-btn active" data-trend="month">월별 (올해)</button>
-            <button class="mql-filter-btn" data-trend="week">주별 (최근 12주)</button>
+            <button class="mql-filter-btn active" data-trend="week">주별 (최근 12주)</button>
+            <button class="mql-filter-btn" data-trend="month">월별 (올해)</button>
         </div>
         <div class="chart-note"><b>산출 근거</b> HubSpot 딜 단계 변경 이력으로 각 기간 말(이번 기간은 지금) 시점의 단계를 되돌려 셈 · 막대 = 기간 말 진행 중(1~6단계) 카드 수, Won·Lost·Pending은 아래 표 · 신규 카드는 딜 생성일 기준 · 2026-02-09 이전 단계는 HubSpot 이력이 없어 첫 기록 단계로 봄 · 담당자는 현재 담당자 기준 · 주는 월요일 시작</div>
         <div class="chart-container" style="height:300px"><canvas id="chart-trend"></canvas></div>
@@ -1131,7 +1134,7 @@
                     <tr>
                         <th class="right">No</th><th>연락처</th><th>연락처의 회사명</th><th>MQL 진입일</th><th>경로</th><th>담당자</th><th>회사 연결</th>
                         <th class="gap"></th>
-                        <th>회사</th><th>구분</th><th>첫 MQL일</th><th class="right">MQL 수</th><th>SQL</th><th>SQL 딜 (단계)</th>
+                        <th>회사</th><th>구분</th><th class="shrink">첫 MQL일</th><th class="right shrink">MQL 수</th><th class="shrink">SQL</th><th>SQL 딜 (단계)</th>
                     </tr>
                 </thead>
                 <tbody id="mqlraw-body"></tbody>
@@ -2553,9 +2556,9 @@ function renderMqlRaw() {
             const right = i === 0 ? `
                 <td class="co" rowspan="${n}"><b>${coName}</b></td>
                 <td class="co" rowspan="${n}">${escHtml(g.kind)}</td>
-                <td class="co" rowspan="${n}">${escHtml(g.first_mql_date)}</td>
-                <td class="co right" rowspan="${n}">${g.mql_count}</td>
-                <td class="co" rowspan="${n}">${g.is_sql ? '<span class="tag sql">SQL</span>' : '<span class="tag no">딜 없음</span>'}</td>
+                <td class="co shrink" rowspan="${n}">${escHtml(g.first_mql_date)}</td>
+                <td class="co right shrink" rowspan="${n}">${g.mql_count}</td>
+                <td class="co shrink" rowspan="${n}">${g.is_sql ? '<span class="tag sql">SQL</span>' : '<span class="tag no">딜 없음</span>'}</td>
                 <td class="co co-deals" rowspan="${n}">${deals}</td>` : '';
             return `<tr class="${i === 0 ? 'grp-start' : ''}">${left}${right}</tr>`;
         }).join('');
@@ -2675,7 +2678,7 @@ function trendPeriods(mode) {
 
 function renderCardTrend() {
     const json = boardState.json || {};
-    const mode = boardState.trend || 'month';
+    const mode = boardState.trend || 'week';  // 처음 열 때는 주별 (주별 확인이 더 중요)
     document.querySelectorAll('[data-trend]').forEach(b => b.classList.toggle('active', b.dataset.trend === mode));
     document.getElementById('trend-title').textContent = `카드 수 변화 · ${boardOwnerLabel()}`;
     const tls = (json.timelines || []).filter(t => boardState.owners.has(t.owner))
