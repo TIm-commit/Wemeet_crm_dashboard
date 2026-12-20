@@ -302,6 +302,15 @@
         .ro-table .tw { display: inline-block; width: 14px; color: var(--text-muted); }
         .ro-table td.l { overflow: hidden; text-overflow: ellipsis; }
         .ro-table .sub { color: var(--text-muted); font-weight: 400; font-size: 11.5px; margin-left: 6px; }
+        .ro-table tr.lv0.focus td { box-shadow: inset 3px 0 0 #3b82f6; }
+        .ro-chg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .ro-chg-h { font-size: 13.5px; margin: 0 0 8px; }
+        .ro-chg-h.up { color: #4ade80; } .ro-chg-h.down { color: #f87171; }
+        .ro-chg-h span { color: var(--text-muted); font-weight: 400; font-size: 12px; margin-left: 6px; }
+        .ro-chg { width: 100%; }
+        .ro-chg td.l { white-space: normal; }
+        .ro-chg td.pos { color: #4ade80; } .ro-chg td.neg { color: #f87171; }
+        .ro-chg .empty { color: var(--text-muted); text-align: center; }
         /* 제품별 월 매출표: 월 열을 같은 너비로 고정해 위 그래프 막대와 세로로 맞춤 */
         #rev-product-table { table-layout: fixed; width: 100%; min-width: 900px; }
         .rate-good { color: #86efac; } .rate-mid { color: #fcd34d; } .rate-low { color: #fca5a5; }
@@ -935,6 +944,44 @@
         <div class="chart-note" id="ro-note"></div>
         <div id="ro-error" style="display:none; color:var(--text-muted); font-size:13px; padding:20px 0"></div>
         <div class="rev-wrap"><table class="rev-table ro-table" id="ro-table"></table></div>
+    </div>
+
+    <!-- 담당자 상세: 담당자 줄을 펼치면 표시 -->
+    <div id="ro-detail" style="display:none">
+        <div class="table-card" style="margin-top:20px">
+            <div class="moves-head" style="flex-wrap:wrap">
+                <h3 id="ro-d-title" style="margin:0">담당자 상세</h3>
+                <span id="ro-d-owners"></span>
+            </div>
+            <div class="chart-note">담당자 줄을 펼치면 그 담당자의 상세가 여기에 나옵니다 · 막대를 누르면 아래 거래처 변동의 기준 월이 바뀝니다</div>
+        </div>
+        <div class="charts-grid">
+            <div class="chart-card full">
+                <h3 id="ro-d-bar-title">제품별 월 매출</h3>
+                <div class="chart-container" style="height:300px"><canvas id="chart-ro-bar"></canvas></div>
+            </div>
+            <div class="chart-card full">
+                <div class="moves-head" style="flex-wrap:wrap">
+                    <h3 style="margin:0">제품별 월 매출 성장률 (전월 대비)</h3>
+                    <span id="ro-d-gprods"></span>
+                </div>
+                <div class="chart-note">성장률 = (이번 달 - 지난달) / 지난달 · 마이너스는 빨간색 · 지난달 매출이 0이면 계산하지 않고 '신규'로 표시</div>
+                <div class="chart-container" style="height:260px"><canvas id="chart-ro-growth"></canvas></div>
+            </div>
+        </div>
+        <div class="table-card">
+            <div class="moves-head" style="flex-wrap:wrap">
+                <h3 id="ro-d-chg-title" style="margin:0">전월 대비 거래처 변동</h3>
+                <span id="ro-d-months"></span>
+            </div>
+            <div id="ro-d-chg-sum" style="font-size:13px; margin:6px 0 12px"></div>
+            <div class="ro-chg-grid">
+                <div><h4 class="ro-chg-h up">추가된 거래처 <span id="ro-d-new-sum"></span></h4><table class="rev-table ro-chg" id="ro-d-new"></table></div>
+                <div><h4 class="ro-chg-h down">사라진 거래처 <span id="ro-d-lost-sum"></span></h4><table class="rev-table ro-chg" id="ro-d-lost"></table></div>
+            </div>
+            <h4 class="ro-chg-h" style="margin-top:18px">금액이 바뀐 거래처 <span id="ro-d-mod-sum"></span></h4>
+            <table class="rev-table ro-chg" id="ro-d-mod"></table>
+        </div>
     </div>
 </div>
 
@@ -1827,7 +1874,11 @@ async function loadRevenueTab() {
 // ═══════════════════════════════════════════════════════════════
 // 매출_담당자별 Tab - 엑셀 '담당자별' 시트를 담당자 ▸ 제품 ▸ 거래처로 묶어 펼침표로 표시
 // ═══════════════════════════════════════════════════════════════
-const roState = { open: new Set() };  // 펼친 줄 키: 'o|담당자', 'p|담당자|제품'
+const roState = { open: new Set(), focus: null, month: null, gprod: '전체' };  // open: 'o|담당자', 'p|담당자|제품' / focus: 상세를 볼 담당자
+// 제품 표시 순서 (사용자 지정 2026-12-20): 루티 - 루티프로 - 콜드아이 - Analytics - 루티원 - 루티플러스 - DX - LOS
+const RO_PRODUCT_ORDER = ['roouty', 'pro', 'coldeye', 'analytics', 'one', 'plus', 'dx', 'los'];
+const roProdRank = p => { const i = RO_PRODUCT_ORDER.indexOf(productKey(p)); return i < 0 ? 99 : i; };
+const roSortProds = (names, totalOf) => [...names].sort((a, b) => (roProdRank(a) - roProdRank(b)) || (totalOf(b) - totalOf(a)));
 
 async function loadRevOwnerTab() {
     if (!revState.json) {
@@ -1840,6 +1891,7 @@ async function loadRevOwnerTab() {
 function roExpand(level) {
     const o = (revState.json && revState.json.owner) || {};
     roState.open = new Set();
+    if (level === 0) roState.focus = null;
     (o.rows || []).forEach(r => {
         if (level >= 1) roState.open.add('o|' + r.owner);
         if (level >= 2) roState.open.add('p|' + r.owner + '|' + r.product);
@@ -1848,7 +1900,16 @@ function roExpand(level) {
 }
 
 function roToggle(key) {
-    roState.open.has(key) ? roState.open.delete(key) : roState.open.add(key);
+    const opening = !roState.open.has(key);
+    opening ? roState.open.add(key) : roState.open.delete(key);
+    if (key.startsWith('o|')) {
+        const name = key.slice(2);
+        if (opening) roState.focus = name;
+        else if (roState.focus === name) {  // 상세를 보던 담당자를 접으면, 펼쳐진 다른 담당자로 넘어가거나 닫음
+            const other = [...roState.open].find(k => k.startsWith('o|'));
+            roState.focus = other ? other.slice(2) : null;
+        }
+    }
     renderRevOwner();
 }
 
@@ -1891,10 +1952,10 @@ function renderRevOwner() {
     h += '<tr class="total"><td class="l">전체 합계</td>' + grand.map(cell).join('') + tot(sum(grand)) + '</tr>';
     owners.forEach((ow, name) => {
         const ok = 'o|' + name, oOpen = roState.open.has(ok);
-        h += `<tr class="lv0" data-k="${escHtml(ok)}"><td class="l"><span class="tw">${oOpen ? '▾' : '▸'}</span>${esc(name)}<span class="sub">제품 ${ow.prods.size}</span></td>`
+        h += `<tr class="lv0${roState.focus === name ? ' focus' : ''}" data-k="${escHtml(ok)}"><td class="l"><span class="tw">${oOpen ? '▾' : '▸'}</span>${esc(name)}<span class="sub">제품 ${ow.prods.size}</span></td>`
            + ow.vals.map(cell).join('') + tot(sum(ow.vals)) + '</tr>';
         if (!oOpen) return;
-        [...ow.prods.entries()].sort((a, b) => sum(b[1].vals) - sum(a[1].vals)).forEach(([pn, pr]) => {
+        roSortProds(ow.prods.keys(), p => sum(ow.prods.get(p).vals)).map(p => [p, ow.prods.get(p)]).forEach(([pn, pr]) => {
             const pk = 'p|' + name + '|' + pn, pOpen = roState.open.has(pk);
             h += `<tr class="lv1" data-k="${escHtml(pk)}"><td class="l"><span class="tw">${pOpen ? '▾' : '▸'}</span>`
                + `<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${revColor(pn)};margin-right:6px"></span>${esc(pn)}<span class="sub">${pr.rows.length}곳</span></td>`
@@ -1907,6 +1968,139 @@ function renderRevOwner() {
     });
     tbl.innerHTML = h + '</tbody>';
     tbl.querySelectorAll('tr[data-k]').forEach(tr => tr.addEventListener('click', () => roToggle(tr.dataset.k)));
+    renderRoDetail(o);
+}
+
+// 담당자 상세: 제품별 월 매출(누적 막대), 제품별 전월 대비 성장률, 전월 대비 거래처 변동
+function renderRoDetail(o) {
+    const box = document.getElementById('ro-detail');
+    const openOwners = [...roState.open].filter(k => k.startsWith('o|')).map(k => k.slice(2));
+    if (!roState.focus || !openOwners.includes(roState.focus)) roState.focus = openOwners[0] || null;
+    if (!roState.focus) { box.style.display = 'none'; return; }
+    box.style.display = '';
+    const name = roState.focus, months = o.months, n = months.length;
+    const rows = o.rows.filter(r => r.owner === name);
+    const zero = () => Array(n).fill(0), sum = a => a.reduce((x, y) => x + y, 0);
+
+    // 매출이 있는 마지막 달(전체 기준)까지만 성장률·변동을 계산 (앞으로의 빈 달 제외)
+    const grand = zero();
+    o.rows.forEach(r => r.values.forEach((v, i) => grand[i] += v || 0));
+    let last = -1; grand.forEach((v, i) => { if (v) last = i; });
+
+    const byProd = new Map();
+    rows.forEach(r => { if (!byProd.has(r.product)) byProd.set(r.product, zero()); r.values.forEach((v, i) => byProd.get(r.product)[i] += v || 0); });
+    const prods = roSortProds(byProd.keys(), p => sum(byProd.get(p)));
+    const ownerVals = zero(); byProd.forEach(v => v.forEach((x, i) => ownerVals[i] += x));
+
+    document.getElementById('ro-d-title').textContent = `${name} 상세`;
+    document.getElementById('ro-d-owners').innerHTML = openOwners.length > 1 ? openOwners.map(x =>
+        `<button class="mql-filter-btn${x === name ? ' active' : ''}" data-ro-owner="${escHtml(x)}">${esc(x)}</button>`).join(' ') : '';
+    document.querySelectorAll('[data-ro-owner]').forEach(b => b.onclick = () => { roState.focus = b.dataset.roOwner; renderRevOwner(); });
+    document.getElementById('ro-d-bar-title').textContent = `${name} · 제품별 월 매출`;
+
+    // 1. 제품별 월 매출 (누적 막대)
+    if (charts.roBar) charts.roBar.destroy();
+    charts.roBar = new Chart(document.getElementById('chart-ro-bar'), {
+        type: 'bar',
+        data: { labels: months, datasets: prods.map(p => ({ label: p, data: byProd.get(p), backgroundColor: revColor(p), borderRadius: 3 })) },
+        options: {
+            responsive: true, maintainAspectRatio: false, layout: { padding: { top: 20 } },
+            interaction: { mode: 'index', intersect: false },
+            onClick: (e, els, chart) => {
+                const pts = chart.getElementsAtEventForMode(e, 'index', { intersect: false }, false);
+                if (pts.length && pts[0].index > 0) { roState.month = pts[0].index; renderRevOwner(); }
+            },
+            plugins: {
+                stackedTotal: { display: true, currency: true },
+                legend: { position: 'top', labels: { boxWidth: 12, padding: 14 } },
+                tooltip: { filter: it => it.parsed.y > 0, callbacks: {
+                    label: c => c.dataset.label + ': ' + fmt(c.parsed.y) + '원',
+                    footer: items => '합계: ' + fmt(items.reduce((a, it) => a + it.parsed.y, 0)) + '원' } },
+            },
+            scales: { x: { stacked: true, grid: { display: false } },
+                      y: { stacked: true, ticks: { callback: v => fmtM(v) }, grid: { color: '#334155' } } },
+        },
+    });
+
+    // 2. 성장률: 제품 하나(또는 전체)를 골라 월별 막대로. 마이너스는 빨간색
+    const gopts = ['전체', ...prods];
+    if (!gopts.includes(roState.gprod)) roState.gprod = '전체';
+    document.getElementById('ro-d-gprods').innerHTML = gopts.map(p =>
+        `<button class="mql-filter-btn${p === roState.gprod ? ' active' : ''}" data-ro-g="${escHtml(p)}">${esc(p)}</button>`).join(' ');
+    document.querySelectorAll('[data-ro-g]').forEach(b => b.onclick = () => { roState.gprod = b.dataset.roG; renderRevOwner(); });
+    const gv = roState.gprod === '전체' ? ownerVals : byProd.get(roState.gprod);
+    const rate = gv.map((v, i) => (i === 0 || i > last || !gv[i - 1]) ? null : Math.round((v - gv[i - 1]) / gv[i - 1] * 1000) / 10);
+    const tag = gv.map((v, i) => (i > 0 && i <= last && !gv[i - 1] && v) ? '신규' : null);
+    const baseColor = roState.gprod === '전체' ? '#3b82f6' : revColor(roState.gprod);
+    if (charts.roGrowth) charts.roGrowth.destroy();
+    charts.roGrowth = new Chart(document.getElementById('chart-ro-growth'), {
+        type: 'bar',
+        data: { labels: months, datasets: [{ label: `${roState.gprod} 성장률`, data: rate,
+                backgroundColor: rate.map(v => v != null && v < 0 ? '#ef4444' : baseColor), borderRadius: 3 }] },
+        options: {
+            responsive: true, maintainAspectRatio: false, layout: { padding: { top: 22, bottom: 4 } },
+            plugins: { legend: { display: false }, tooltip: { callbacks: {
+                label: c => `${c.parsed.y > 0 ? '+' : ''}${c.parsed.y}% (${fmtM(gv[c.dataIndex - 1])} → ${fmtM(gv[c.dataIndex])})` } } },
+            scales: { x: { grid: { display: false } }, y: { ticks: { callback: v => v + '%' }, grid: { color: '#334155' } } },
+        },
+        plugins: [{ id: 'roGrowthLabel', afterDatasetsDraw(chart) {
+            const { ctx } = chart, meta = chart.getDatasetMeta(0), y0 = chart.scales.y.getPixelForValue(0);
+            ctx.save(); ctx.font = 'bold 11px Segoe UI'; ctx.textAlign = 'center';
+            meta.data.forEach((bar, i) => {
+                const v = rate[i];
+                if (v == null) {
+                    if (tag[i]) { ctx.fillStyle = '#a5b4fc'; ctx.textBaseline = 'bottom'; ctx.fillText('신규', bar.x, y0 - 4); }
+                    return;
+                }
+                ctx.fillStyle = v < 0 ? '#f87171' : '#e2e8f0';
+                ctx.textBaseline = v < 0 ? 'top' : 'bottom';
+                ctx.fillText(`${v > 0 ? '+' : ''}${v}%`, bar.x, v < 0 ? bar.y + 4 : bar.y - 4);
+            });
+            ctx.restore();
+        } }],
+    });
+
+    // 3. 전월 대비 거래처 변동 (제품 + 거래처 단위)
+    if (last < 1) { document.getElementById('ro-d-chg-sum').textContent = '비교할 달이 없습니다.'; return; }
+    if (roState.month == null || roState.month > last || roState.month < 1) roState.month = last;
+    const mi = roState.month, pm = months[mi - 1], cm = months[mi];
+    document.getElementById('ro-d-chg-title').textContent = `전월 대비 거래처 변동 (${pm} → ${cm})`;
+    document.getElementById('ro-d-months').innerHTML = months.slice(1, last + 1).map((m, k) =>
+        `<button class="mql-filter-btn${k + 1 === mi ? ' active' : ''}" data-ro-m="${k + 1}">${esc(m)}</button>`).join(' ');
+    document.querySelectorAll('[data-ro-m]').forEach(b => b.onclick = () => { roState.month = +b.dataset.roM; renderRevOwner(); });
+    const added = [], lost = [], changed = [];
+    rows.forEach(r => {
+        const a = r.values[mi - 1] || 0, b = r.values[mi] || 0;
+        if (!a && b) added.push({ r, a, b });
+        else if (a && !b) lost.push({ r, a, b });
+        else if (a !== b) changed.push({ r, a, b });
+    });
+    const byRank = (x, y) => (roProdRank(x.r.product) - roProdRank(y.r.product)) || (Math.abs(y.b - y.a) - Math.abs(x.b - x.a));
+    [added, lost, changed].forEach(l => l.sort(byRank));
+    const dsum = l => l.reduce((t, x) => t + (x.b - x.a), 0);
+    // 거래처 변동은 작은 금액도 보이도록 백만원 소수 첫째 자리까지
+    // (0.1백만원이 안 되는 금액은 0으로 보이지 않게 원 단위로 표시)
+    const mil1 = v => (v && Math.abs(v) < 50000) ? fmt(v) + '원' : new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 }).format(v / 1e6);
+    const sgn = v => (v > 0 ? '+' : v < 0 ? '-' : '') + mil1(Math.abs(v));
+    const sgnU = v => { const t = sgn(v); return t.endsWith('원') ? t : t + '백만원'; };
+    const prodCell = p => `<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${revColor(p)};margin-right:6px"></span>${esc(p)}`;
+    const prevT = ownerVals[mi - 1], curT = ownerVals[mi], d = curT - prevT;
+    document.getElementById('ro-d-chg-sum').innerHTML =
+        `${esc(pm)} <b title="${won(prevT)}">${mil1(prevT)}</b> → ${esc(cm)} <b title="${won(curT)}">${mil1(curT)}</b> 백만원 · `
+        + `<b style="color:${d < 0 ? '#f87171' : '#4ade80'}" title="${won(d)}">${sgn(d)}</b>`
+        + ` <span style="color:var(--text-muted)">(추가 ${sgn(dsum(added))} · 사라짐 ${sgn(dsum(lost))} · 금액 변동 ${sgn(dsum(changed))})</span>`;
+    const tbl = (id, list, cols) => {
+        document.getElementById(id).innerHTML = '<thead><tr><th class="l">제품</th><th class="l">거래처</th>' + cols.map(c => `<th>${c[0]}</th>`).join('') + '</tr></thead><tbody>'
+            + (list.length ? list.map(x => `<tr><td class="l">${prodCell(x.r.product)}</td><td class="l">${esc(x.r.customer)}</td>` + cols.map(c => c[1](x)).join('') + '</tr>').join('')
+                           : `<tr><td class="empty" colspan="${2 + cols.length}">없음</td></tr>`) + '</tbody>';
+    };
+    const amt = (v, cls = '') => `<td class="${cls}" title="${won(v)}">${mil1(v)}</td>`;
+    tbl('ro-d-new', added, [[`${cm} 매출`, x => amt(x.b, 'pos')]]);
+    tbl('ro-d-lost', lost, [[`${pm} 매출`, x => amt(x.a, 'neg')]]);
+    tbl('ro-d-mod', changed, [[pm, x => amt(x.a)], [cm, x => amt(x.b)], ['증감', x => `<td class="${x.b > x.a ? 'pos' : 'neg'}" title="${won(x.b - x.a)}">${sgn(x.b - x.a)}</td>`]]);
+    document.getElementById('ro-d-new-sum').textContent = `${added.length}곳 · ${sgnU(dsum(added))}`;
+    document.getElementById('ro-d-lost-sum').textContent = `${lost.length}곳 · ${sgnU(dsum(lost))}`;
+    document.getElementById('ro-d-mod-sum').textContent = `${changed.length}곳 · ${sgnU(dsum(changed))}`;
 }
 
 function setRevYear(y) { revState.year = y; loadRevenueTab(); }
