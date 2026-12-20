@@ -474,6 +474,16 @@
         /* 아직 개선 작업 전인 탭은 흐린 회색 (선택해도 회색) */
         .tab-btn.wip, .tab-btn.wip:hover { color: #94a3b8; }
         .tab-btn.wip.active { color: #64748b; border-bottom-color: #94a3b8; }
+        /* 제품 범례 버튼: 눌러서 그래프에 표시/숨김 */
+        .prod-legend { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin: 4px 0 10px; }
+        .prod-legend .pl-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; font-size: 13px; font-weight: 600;
+            color: var(--text); background: #fff; border: 1.5px solid; border-radius: 16px; cursor: pointer; transition: opacity .15s; }
+        .prod-legend .pl-chip .sw { width: 12px; height: 12px; border-radius: 3px; }
+        .prod-legend .pl-chip.off { opacity: .45; border-style: dashed; text-decoration: line-through; font-weight: 400; }
+        .prod-legend .pl-chip:hover { box-shadow: 0 1px 4px rgba(15, 23, 42, .15); }
+        .prod-legend .pl-all { padding: 4px 10px; font-size: 12px; color: #334155; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer; }
+        .prod-legend .pl-all:hover { background: #e2e8f0; }
+        .prod-legend .pl-sep { width: 1px; height: 20px; background: #cbd5e1; margin: 0 4px; }
         .tab-content { display: none; }
         .tab-content.active { display: block; }
 
@@ -944,7 +954,8 @@
         <div class="charts-grid">
             <div class="chart-card full">
                 <h3>제품별 월 매출</h3>
-                <div class="chart-container" style="height:340px"><canvas id="chart-rev-product"></canvas></div>
+                <div class="prod-legend" id="legend-rev-product"></div>
+                <div class="chart-container" style="height:320px"><canvas id="chart-rev-product"></canvas></div>
             </div>
         </div>
         <div class="table-card">
@@ -1021,7 +1032,8 @@
         <div class="charts-grid">
             <div class="chart-card full">
                 <h3 id="ro-d-bar-title">제품별 월 매출</h3>
-                <div class="chart-container" style="height:300px"><canvas id="chart-ro-bar"></canvas></div>
+                <div class="prod-legend" id="legend-ro-bar"></div>
+                <div class="chart-container" style="height:280px"><canvas id="chart-ro-bar"></canvas></div>
             </div>
             <div class="chart-card full">
                 <div class="moves-head" style="flex-wrap:wrap">
@@ -1229,6 +1241,37 @@ function productColor(name) {
 }
 
 let charts = {};
+
+// 제품 범례 버튼: 테두리 있는 버튼을 눌러 제품별로 켜고 끔 + 전체 선택/전체 해제.
+// 끈 제품은 차트를 다시 그려도(담당자·월 변경 등) 유지된다.
+const legendHidden = {};
+function renderProdLegend(chart, elId) {
+    const el = document.getElementById(elId);
+    if (!el || !chart) return;
+    const hidden = legendHidden[elId] || (legendHidden[elId] = new Set());
+    chart.data.datasets.forEach((ds, i) => chart.setDatasetVisibility(i, !hidden.has(ds.label)));
+    chart.update('none');
+    const draw = () => {
+        el.innerHTML = `<button class="pl-all" data-pl="all">전체 선택</button><button class="pl-all" data-pl="none">전체 해제</button><span class="pl-sep"></span>`
+            + chart.data.datasets.map((ds, i) => {
+                const c = ds.backgroundColor, off = hidden.has(ds.label);
+                return `<button class="pl-chip${off ? ' off' : ''}" data-pl-i="${i}" style="border-color:${c}; background:${off ? '#fff' : c + '1a'}">`
+                     + `<span class="sw" style="background:${c}"></span>${esc(ds.label)}</button>`;
+            }).join('');
+        el.querySelectorAll('[data-pl-i]').forEach(b => b.onclick = () => {
+            const ds = chart.data.datasets[+b.dataset.plI];
+            hidden.has(ds.label) ? hidden.delete(ds.label) : hidden.add(ds.label);
+            chart.setDatasetVisibility(+b.dataset.plI, !hidden.has(ds.label)); chart.update(); draw();
+        });
+        el.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => {
+            hidden.clear();
+            if (b.dataset.pl === 'none') chart.data.datasets.forEach(ds => hidden.add(ds.label));
+            chart.data.datasets.forEach((ds, i) => chart.setDatasetVisibility(i, !hidden.has(ds.label)));
+            chart.update(); draw();
+        });
+    };
+    draw();
+}
 let currentYear = new Date().getFullYear();
 
 // ── 기간 라벨 헬퍼 ──
@@ -1306,6 +1349,7 @@ const stackedTotalPlugin = {
         for (let i = 0; i < numLabels; i++) {
             let total = 0;
             for (let ds = 0; ds < chart.data.datasets.length; ds++) {
+                if (!chart.isDatasetVisible(ds)) continue;  // 범례에서 끈 항목은 합계에서 뺌
                 total += (chart.data.datasets[ds].data[i] || 0);
             }
             if (total === 0) continue;
@@ -2132,7 +2176,7 @@ function renderRoDetail(o) {
             },
             plugins: {
                 stackedTotal: { display: true, currency: true },
-                legend: { position: 'top', labels: { boxWidth: 12, padding: 14 } },
+                legend: { display: false },  // 범례는 위 제품 버튼(renderProdLegend)
                 tooltip: { filter: it => it.parsed.y > 0, callbacks: {
                     label: c => c.dataset.label + ': ' + won(c.parsed.y),
                     footer: items => '합계: ' + won(items.reduce((a, it) => a + it.parsed.y, 0)) } },
@@ -2141,6 +2185,7 @@ function renderRoDetail(o) {
                       y: { stacked: true, ticks: { callback: v => fmtM(v) }, grid: { color: '#e2e8f0' } } },
         },
     });
+    renderProdLegend(charts.roBar, 'legend-ro-bar');
 
     // 2. 성장률: 제품 하나(또는 전체)를 골라 월별 막대로. 마이너스는 빨간색
     const gopts = ['전체', ...prods];
@@ -2316,7 +2361,7 @@ function renderRevDashboard(d, company) {
             interaction: { mode: 'index', intersect: false },
             plugins: {
                 stackedTotal: { display: true, currency: true },
-                legend: { position: 'top', labels: { boxWidth: 12, padding: 14 } },
+                legend: { display: false },  // 범례는 위 제품 버튼(renderProdLegend)
                 tooltip: {
                     filter: it => it.parsed.y > 0,
                     callbacks: {
@@ -2334,6 +2379,7 @@ function renderRevDashboard(d, company) {
             }
         }
     });
+    renderProdLegend(charts.revProduct, 'legend-rev-product');
 
     // 제품별 월 매출표 (행: 제품, 열: 월 + 합계)
     const cell = (v) => `<td title="${v ? won(v) : ''}" class="${v ? '' : 'muted'}">${v ? mil(v) : '-'}</td>`;
