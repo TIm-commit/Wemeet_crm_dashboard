@@ -378,6 +378,43 @@ def parse_company(ws) -> dict:
     return {"years": [y["year"] for y in years], "rows": rows, "by_part": by_part}
 
 
+# ───────────────────────── '담당자별' 시트 (선택) ─────────────────────────
+
+def parse_owner(ws) -> dict | None:
+    """A열 '담당자' 머리글 행 아래로 '담당자 / 제품 / 거래처 / 1월~12월 / 합계' 한 줄씩 읽는다.
+    '전체 합계' 행은 건너뛰고(화면에서 다시 더함), 담당자 칸이 빈 줄에서 멈춘다."""
+    import re
+    hit = _find(ws, "담당자", col=1, end=15)
+    if not hit:
+        return None
+    hr = hit[0]
+    # 같은 행 오른쪽에 '담당자별 월별 합계' 표가 또 있으므로, 머리글은 처음 나온 열을 쓴다
+    head = {}
+    for c in range(1, min(ws.max_column, 40) + 1):
+        head.setdefault(_txt(ws.cell(hr, c).value), c)
+    if "제품" not in head or "거래처" not in head:
+        return None
+    months = []
+    for m in range(1, 13):
+        c = head.get(f"{m}월")
+        if c:
+            months.append((m, c))
+    m_year = re.search(r"(20\d{2})", _txt(ws["A1"].value))
+    rows = []
+    for r in range(hr + 1, ws.max_row + 1):
+        owner = _txt(ws.cell(r, 1).value)
+        if not owner:
+            break
+        if owner.replace(" ", "") == "전체합계":
+            continue
+        vals = [_num(ws.cell(r, c).value) or 0 for _, c in months]
+        rows.append({"owner": owner, "product": _prod(_txt(ws.cell(r, head["제품"]).value)) or "(제품 없음)",
+                     "customer": _txt(ws.cell(r, head["거래처"]).value) or "(거래처 없음)",
+                     "values": vals, "total": sum(vals)})
+    return {"title": _txt(ws["A1"].value), "year": int(m_year.group(1)) if m_year else None,
+            "months": [f"{m}월" for m, _ in months], "rows": rows}
+
+
 # ───────────────────────── 진입점 ─────────────────────────
 
 def _open_workbook(data: bytes):
@@ -393,4 +430,5 @@ def load_sales_sheet(secrets=None) -> dict:
     out = {"source": {**meta, "fetched_at": datetime.now(timezone.utc).isoformat()}}
     out["dashboard"] = parse_dashboard(wb["대시보드"]) if "대시보드" in wb.sheetnames else None
     out["company"] = parse_company(wb["전사통합"]) if "전사통합" in wb.sheetnames else None
+    out["owner"] = parse_owner(wb["담당자별"]) if "담당자별" in wb.sheetnames else None
     return out

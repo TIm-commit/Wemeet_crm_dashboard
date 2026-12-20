@@ -292,6 +292,16 @@
         .rev-table tr.grp td { border-top: 2px solid var(--border); }
         .rev-table tr.total td { font-weight: 700; background: rgba(59,130,246,.08); }
         .rev-table td.sum, .rev-table th.sum { border-left: 1px solid var(--border); font-weight: 700; }
+        /* 매출_담당자별 펼침표 */
+        .ro-table { table-layout: fixed; width: 100%; min-width: 1000px; }
+        .ro-table tr.lv0 td { font-weight: 700; border-top: 2px solid var(--border); cursor: pointer; background: rgba(59,130,246,.06); }
+        .ro-table tr.lv1 td { cursor: pointer; }
+        .ro-table tr.lv1 td.l { padding-left: 28px; font-weight: 600; }
+        .ro-table tr.lv2 td.l { padding-left: 52px; font-weight: 400; color: var(--text-muted); }
+        .ro-table tr.lv0:hover td, .ro-table tr.lv1:hover td { background: rgba(59,130,246,.14); }
+        .ro-table .tw { display: inline-block; width: 14px; color: var(--text-muted); }
+        .ro-table td.l { overflow: hidden; text-overflow: ellipsis; }
+        .ro-table .sub { color: var(--text-muted); font-weight: 400; font-size: 11.5px; margin-left: 6px; }
         /* 제품별 월 매출표: 월 열을 같은 너비로 고정해 위 그래프 막대와 세로로 맞춤 */
         #rev-product-table { table-layout: fixed; width: 100%; min-width: 900px; }
         .rate-good { color: #86efac; } .rate-mid { color: #fcd34d; } .rate-low { color: #fca5a5; }
@@ -911,11 +921,20 @@
 </div>
 
 <!-- ═══════════════ 카드현황 TAB ═══════════════ -->
-<!-- ═══════════════ 매출_담당자별 TAB (내용은 추후 요청으로 채움) ═══════════════ -->
+<!-- ═══════════════ 매출_담당자별 TAB: 매출현황 엑셀 '담당자별' 시트 (담당자 ▸ 제품 ▸ 거래처 펼침표) ═══════════════ -->
 <div class="tab-content" id="tab-revowner">
     <div class="table-card">
-        <h3>매출_담당자별</h3>
-        <div style="color:var(--text-muted); font-size:13px; padding:24px 0">준비 중입니다.</div>
+        <div class="moves-head" style="flex-wrap:wrap">
+            <h3 id="ro-title" style="margin:0">담당자별 매출 현황</h3>
+            <span class="unit-note">단위: 백만원 (숫자에 마우스를 올리면 원 단위)</span>
+            <span style="flex:1"></span>
+            <button class="mql-filter-btn" onclick="roExpand(0)">모두 접기</button>
+            <button class="mql-filter-btn" onclick="roExpand(1)">제품까지 펴기</button>
+            <button class="mql-filter-btn" onclick="roExpand(2)">거래처까지 펴기</button>
+        </div>
+        <div class="chart-note" id="ro-note"></div>
+        <div id="ro-error" style="display:none; color:var(--text-muted); font-size:13px; padding:20px 0"></div>
+        <div class="rev-wrap"><table class="rev-table ro-table" id="ro-table"></table></div>
     </div>
 </div>
 
@@ -1750,6 +1769,7 @@ function switchTab(tab) {
     if (tab === 'activity') loadActivityTab();
     if (tab === 'board') loadDealBoard();
     if (tab === 'revenue') loadRevenueTab();
+    if (tab === 'revowner') loadRevOwnerTab();
     if (tab === 'mqlraw') loadMqlRaw();
 }
 
@@ -1802,6 +1822,91 @@ async function loadRevenueTab() {
     document.getElementById('rev-year-btns').innerHTML = years.map(y =>
         `<button class="mql-filter-btn${y === revState.year ? ' active' : ''}" onclick="setRevYear(${y})">${y}년</button>`).join(' ');
     renderRevCompany();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 매출_담당자별 Tab - 엑셀 '담당자별' 시트를 담당자 ▸ 제품 ▸ 거래처로 묶어 펼침표로 표시
+// ═══════════════════════════════════════════════════════════════
+const roState = { open: new Set() };  // 펼친 줄 키: 'o|담당자', 'p|담당자|제품'
+
+async function loadRevOwnerTab() {
+    if (!revState.json) {
+        const res = await fetch(API + '/api/dashboard/sales-sheet');
+        revState.json = await res.json();
+    }
+    renderRevOwner();
+}
+
+function roExpand(level) {
+    const o = (revState.json && revState.json.owner) || {};
+    roState.open = new Set();
+    (o.rows || []).forEach(r => {
+        if (level >= 1) roState.open.add('o|' + r.owner);
+        if (level >= 2) roState.open.add('p|' + r.owner + '|' + r.product);
+    });
+    renderRevOwner();
+}
+
+function roToggle(key) {
+    roState.open.has(key) ? roState.open.delete(key) : roState.open.add(key);
+    renderRevOwner();
+}
+
+function renderRevOwner() {
+    const j = revState.json || {}, o = j.owner, errEl = document.getElementById('ro-error');
+    const tbl = document.getElementById('ro-table');
+    if (!o || !(o.rows || []).length) {
+        errEl.style.display = '';
+        errEl.innerHTML = (j.dashboard || j.company)
+            ? "올린 매출현황 엑셀에 '담당자별' 시트가 없습니다. '담당자별' 시트가 있는 파일을 화면 위 '📤 매출현황 엑셀 업로드'에서 올려 주세요."
+            : '매출현황 엑셀을 읽지 못했습니다. ' + esc(j.error || '');
+        tbl.innerHTML = '';
+        return;
+    }
+    errEl.style.display = 'none';
+    const months = o.months, n = months.length;
+    document.getElementById('ro-title').textContent = `${o.year ? o.year + '년 ' : ''}담당자별 매출 현황`;
+    document.getElementById('ro-note').innerHTML = "<b>산출 근거</b> 매출현황 엑셀 '담당자별' 시트 · 담당자 줄을 누르면 제품별 소계, 제품 줄을 누르면 거래처가 펼쳐짐 · 제품과 거래처는 합계가 큰 순";
+
+    // 담당자(시트 순서) → 제품 → 거래처로 묶고 합계를 더함
+    const add = (a, b) => a.map((v, i) => v + (b[i] || 0));
+    const owners = new Map();
+    o.rows.forEach(r => {
+        if (!owners.has(r.owner)) owners.set(r.owner, { vals: Array(n).fill(0), prods: new Map() });
+        const ow = owners.get(r.owner);
+        ow.vals = add(ow.vals, r.values);
+        if (!ow.prods.has(r.product)) ow.prods.set(r.product, { vals: Array(n).fill(0), rows: [] });
+        const pr = ow.prods.get(r.product);
+        pr.vals = add(pr.vals, r.values);
+        pr.rows.push(r);
+    });
+    const sum = a => a.reduce((x, y) => x + y, 0);
+    const cell = v => `<td title="${v ? won(v) : ''}" class="${v ? '' : 'muted'}">${v ? mil(v) : '-'}</td>`;
+    const tot = v => `<td class="sum" title="${won(v)}">${mil(v)}</td>`;
+    const grand = Array(n).fill(0);
+    owners.forEach(ow => ow.vals.forEach((v, i) => grand[i] += v));
+
+    let h = '<colgroup><col style="width:240px">' + months.map(() => '<col>').join('') + '<col style="width:100px"></colgroup>'
+          + '<thead><tr><th>담당자 / 제품 / 거래처</th>' + months.map(m => `<th>${esc(m)}</th>`).join('') + '<th class="sum">합계</th></tr></thead><tbody>';
+    h += '<tr class="total"><td class="l">전체 합계</td>' + grand.map(cell).join('') + tot(sum(grand)) + '</tr>';
+    owners.forEach((ow, name) => {
+        const ok = 'o|' + name, oOpen = roState.open.has(ok);
+        h += `<tr class="lv0" data-k="${escHtml(ok)}"><td class="l"><span class="tw">${oOpen ? '▾' : '▸'}</span>${esc(name)}<span class="sub">제품 ${ow.prods.size}</span></td>`
+           + ow.vals.map(cell).join('') + tot(sum(ow.vals)) + '</tr>';
+        if (!oOpen) return;
+        [...ow.prods.entries()].sort((a, b) => sum(b[1].vals) - sum(a[1].vals)).forEach(([pn, pr]) => {
+            const pk = 'p|' + name + '|' + pn, pOpen = roState.open.has(pk);
+            h += `<tr class="lv1" data-k="${escHtml(pk)}"><td class="l"><span class="tw">${pOpen ? '▾' : '▸'}</span>`
+               + `<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${revColor(pn)};margin-right:6px"></span>${esc(pn)}<span class="sub">${pr.rows.length}곳</span></td>`
+               + pr.vals.map(cell).join('') + tot(sum(pr.vals)) + '</tr>';
+            if (!pOpen) return;
+            [...pr.rows].sort((a, b) => b.total - a.total).forEach(r => {
+                h += `<tr class="lv2"><td class="l" title="${escHtml(r.customer)}">${esc(r.customer)}</td>` + r.values.map(cell).join('') + tot(r.total) + '</tr>';
+            });
+        });
+    });
+    tbl.innerHTML = h + '</tbody>';
+    tbl.querySelectorAll('tr[data-k]').forEach(tr => tr.addEventListener('click', () => roToggle(tr.dataset.k)));
 }
 
 function setRevYear(y) { revState.year = y; loadRevenueTab(); }
