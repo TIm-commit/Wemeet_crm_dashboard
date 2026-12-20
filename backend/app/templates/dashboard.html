@@ -282,6 +282,8 @@
         .rev-table tr.grp td { border-top: 2px solid var(--border); }
         .rev-table tr.total td { font-weight: 700; background: rgba(59,130,246,.08); }
         .rev-table td.sum, .rev-table th.sum { border-left: 1px solid var(--border); font-weight: 700; }
+        /* 제품별 월 매출표: 월 열을 같은 너비로 고정해 위 그래프 막대와 세로로 맞춤 */
+        #rev-product-table { table-layout: fixed; width: 100%; min-width: 900px; }
         .rate-good { color: #86efac; } .rate-mid { color: #fcd34d; } .rate-low { color: #fca5a5; }
         .unit-note { font-size: 12px; color: var(--text-muted); font-weight: 400; margin-left: 8px; }
         .chart-note { font-size: 12px; color: var(--text-muted); margin: -10px 0 12px; line-height: 1.5; }
@@ -1847,8 +1849,11 @@ function renderRevDashboard(d, company) {
                     }
                 }
             },
+            onResize: () => requestAnimationFrame(alignRevChart),
             scales: {
-                y: { stacked: true, ticks: { callback: v => fmtM(v) }, grid: { color: '#334155' } },
+                // 막대 영역 왼쪽 끝 = 아래 표 1월 열 시작점 (alignRevChart가 $align에 넣은 값)
+                y: { stacked: true, ticks: { callback: v => fmtM(v) }, grid: { color: '#334155' },
+                     afterFit: s => { const a = s.chart.$align; if (a) s.width = Math.max(a.left, s.width); } },
                 x: { stacked: true, grid: { display: false } }
             }
         }
@@ -1856,7 +1861,8 @@ function renderRevDashboard(d, company) {
 
     // 제품별 월 매출표 (행: 제품, 열: 월 + 합계)
     const cell = (v) => `<td title="${v ? won(v) : ''}" class="${v ? '' : 'muted'}">${v ? mil(v) : '-'}</td>`;
-    let h = '<thead><tr><th>제품</th>' + m.rows.map(r => `<th>${esc(r.month)}</th>`).join('') + '<th class="sum">합계</th></tr></thead><tbody>';
+    let h = '<colgroup><col style="width:150px">' + m.rows.map(() => '<col>').join('') + '<col style="width:100px"></colgroup>'
+          + '<thead><tr><th>제품</th>' + m.rows.map(r => `<th>${esc(r.month)}</th>`).join('') + '<th class="sum">합계</th></tr></thead><tbody>';
     products.forEach(p => {
         const vals = m.rows.map(r => r.values[p] || 0), sum = vals.reduce((a, b) => a + b, 0);
         h += `<tr><td class="l"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${revColor(p)};margin-right:6px"></span>${esc(p)}</td>`
@@ -1864,6 +1870,7 @@ function renderRevDashboard(d, company) {
     });
     h += '<tr class="total"><td class="l">합계</td>' + totals.map(cell).join('') + `<td class="sum" title="${won(ytd)}">${mil(ytd)}</td></tr></tbody>`;
     document.getElementById('rev-product-table').innerHTML = h;
+    requestAnimationFrame(alignRevChart);
 
     // 상위 3 고객사
     let t = '<thead><tr><th>제품</th><th style="text-align:center">순위</th><th class="l">고객사</th><th>매출액</th></tr></thead><tbody>';
@@ -2100,6 +2107,26 @@ function boardOwnerLabel() {
     if (!sel.length) return '선택한 담당자 없음';
     if (sel.length === all.length) return '전체 담당자';
     return sel.join(', ');
+}
+
+// 제품별 월 매출 그래프의 월 막대를 아래 표의 월 열과 같은 가로 위치에 맞춘다.
+// 왼쪽: y축 너비를 표 1월 열 시작점까지 늘림, 오른쪽: 표 12월 열 끝 이후(합계 열)만큼 비움.
+function alignRevChart() {
+    const chart = charts.revProduct, tbl = document.getElementById('rev-product-table');
+    if (!chart || !tbl) return;
+    const ths = tbl.querySelectorAll('thead th');
+    if (ths.length < 3) return;
+    const c = chart.canvas.getBoundingClientRect();
+    const first = ths[1].getBoundingClientRect(), last = ths[ths.length - 2].getBoundingClientRect();
+    if (!c.width || !first.width) return;  // 탭이 숨겨진 상태
+    const left = Math.round(first.left - c.left), right = Math.round(c.right - last.right);
+    if (left <= 0 || right < 0) { chart.$align = null; return; }  // 화면이 좁아 표가 가로 스크롤되면 맞추지 않음
+    const prev = chart.$align;
+    if (prev && Math.abs(prev.left - left) < 1 && Math.abs(prev.right - right) < 1) return;
+    chart.$align = { left, right };
+    chart.options.layout.padding = { top: 20, left: 0, right };
+    chart.stop();  // 처음 그릴 때의 애니메이션이 막대를 옛 위치로 되돌리지 않게 멈춤
+    chart.update('none');
 }
 
 // 최근 활동일 → 'N일 전' / 'N달 전' (HubSpot 표기와 같은 방식)
