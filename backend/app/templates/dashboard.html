@@ -237,6 +237,24 @@
         .board { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; align-items: flex-start;
                  scrollbar-width: none; }
         .board::-webkit-scrollbar { display: none; }  /* 아래 스크롤바 숨김: 위쪽 스크롤바(.board-scroll-top)로 조작 */
+        .conv-strip { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px 12px; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(15,23,42,.05); }
+        .conv-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; margin-bottom: 8px; }
+        .conv-badge { font-size: 12px; font-weight: 600; color: #1d4ed8; background: #dbeafe; border-radius: 10px; padding: 2px 9px; }
+        .conv-step { cursor: pointer; transition: box-shadow .15s, transform .15s; }
+        .conv-step:hover { box-shadow: 0 3px 10px rgba(37, 99, 235, .2); transform: translateY(-1px); }
+        .conv-total { font-size: 13px; color: var(--text); margin-left: 6px; }
+        .conv-total b { color: #15803d; }
+        .conv-note { font-size: 11px; color: var(--text-muted); margin-left: auto; }
+        .conv-flow { display: flex; align-items: stretch; gap: 0; overflow-x: auto; }
+        .conv-step { flex: 1 1 0; min-width: 110px; background: #f1f5f9; border-radius: 8px; padding: 7px 10px; border-top: 3px solid #94a3b8; }
+        .conv-step.won { background: #f0fdf4; border-top-color: #16a34a; }
+        .conv-step .nm { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+        .conv-step .n { font-size: 20px; font-weight: 700; color: var(--text); line-height: 1.3; }
+        .conv-step .n small { font-size: 12px; font-weight: 500; color: var(--text-muted); margin-left: 2px; }
+        .conv-step .sub { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+        .conv-arrow { flex: 0 0 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; }
+        .conv-arrow::after { content: '→'; font-size: 16px; color: #94a3b8; font-weight: 400; line-height: 1; }
+        .conv-arrow.hi { color: #15803d; } .conv-arrow.mid { color: #d97706; } .conv-arrow.lo { color: #dc2626; }
         .board-scroll-top { overflow-x: auto; overflow-y: hidden; height: 14px; margin-bottom: 6px; }
         .board-scroll-top > div { height: 1px; }
         .board-scroll-top { scrollbar-width: auto; scrollbar-color: #94a3b8 #e2e8f0; }
@@ -1026,6 +1044,17 @@
 <div class="tab-content" id="tab-board">
     <div class="board-owners" id="board-owners"></div>
     <div id="board-summary" style="font-size:13px; color:var(--text-muted); margin-bottom:12px"></div>
+    <!-- 단계별 전환율: 딜 단계 이력 기준, 각 단계에 도달한 딜 중 다음 단계 이상으로 간 비율.
+         2026년은 '올해 생성 딜'로만 계산한다 (해가 바뀌면 기준을 다시 정할 수 있음: renderStageConv의 y0) -->
+    <div class="conv-strip">
+        <div class="conv-head">
+            <b>단계별 전환율</b>
+            <span class="conv-badge" id="conv-badge">올해 생성 딜 기준</span>
+            <span class="conv-total" id="conv-total"></span>
+            <span class="conv-note">도달 = 그 단계 이상까지 간 딜 수(단계를 건너뛴 딜도 지나간 것으로 셈) · % = 다음 단계 도달 ÷ 이 단계 도달 · 진행 중 딜이 많을수록 낮게 보임 · 단계 상자를 누르면 딜 목록</span>
+        </div>
+        <div class="conv-flow" id="conv-flow"></div>
+    </div>
     <div class="board-scroll-top" id="board-scroll-top"><div></div></div>
     <div class="board" id="board"></div>
 
@@ -2619,6 +2648,7 @@ async function loadDealBoard() {
         b.onclick = () => { boardState.trend = b.dataset.trend; renderCardTrend(); };
     });
     renderDealBoard();
+    renderStageConv();
     renderCardTrend();
     renderStageMoves();
 }
@@ -2840,6 +2870,84 @@ function renderDealBoard() {
         </div>`;
     }).join('');
     syncBoardScroll();
+}
+
+// 단계별 전환율: 딜마다 단계 이력에서 가장 멀리 간 단계를 찾아, 단계별 도달 딜 수와 다음 단계 전환율을 계산
+const CONV_STAGES = [...TREND_OPEN, 'Closed Won'];
+function renderStageConv() {
+    const json = boardState.json || {};
+    // 기준: 올해 생성된 딜만 (2026년 결정, 내년에는 기준을 바꿀 수 있음)
+    const y0 = new Date(new Date().getFullYear(), 0, 1);
+    document.getElementById('conv-badge').textContent = `${y0.getFullYear()}년 생성 딜 기준`;
+    const n = CONV_STAGES.length;
+    const reached = Array(n).fill(0), open = Array(n).fill(0), drop = Array(n).fill(0);
+    const deals = [];  // 팝업용: 딜별 가장 멀리 간 단계, 단계별 도달일, 지금 단계
+    (json.timelines || []).filter(t => boardState.owners.has(t.owner)).forEach(t => {
+        if (!t.steps.length) return;
+        if (new Date(t.steps[0][0]) < y0) return;
+        let max = -1; const at = Array(n).fill(null);
+        t.steps.forEach(([ts, st]) => {
+            const k = CONV_STAGES.indexOf(st);
+            if (k < 0) return;
+            for (let i = 0; i <= k; i++) if (!at[i]) at[i] = ts;  // 건너뛴 단계는 그 시점에 지나간 것으로
+            max = Math.max(max, k);
+        });
+        if (max < 0) return;  // Pending·Lost에서 시작해 진행 단계 기록이 없는 딜은 제외
+        for (let i = 0; i <= max; i++) reached[i]++;
+        const cur = t.steps[t.steps.length - 1][1];
+        if (cur === 'Lost' || cur === 'Pending') drop[max]++;
+        else if (cur !== 'Closed Won') open[max]++;
+        deals.push({ id: t.id, owner: t.owner, max, at, cur, created: t.steps[0][0] });
+    });
+    boardState.convCalc = { deals, reached };
+    const flow = document.getElementById('conv-flow');
+    if (!boardState.owners.size) { flow.innerHTML = ''; document.getElementById('conv-total').textContent = ''; return; }
+    let h = '';
+    CONV_STAGES.forEach((st, i) => {
+        if (i > 0) {
+            const r = reached[i - 1] ? reached[i] / reached[i - 1] * 100 : null;
+            const cls = r == null ? '' : r >= 60 ? 'hi' : r >= 30 ? 'mid' : 'lo';
+            h += `<div class="conv-arrow ${cls}" title="${escHtml(CONV_STAGES[i - 1])} → ${escHtml(st)}: ${reached[i]} / ${reached[i - 1]}">${r == null ? '-' : r.toFixed(0) + '%'}</div>`;
+        }
+        const won = st === 'Closed Won';
+        h += `<div class="conv-step ${won ? 'won' : ''}" onclick="openConvList(${i}, this)" title="눌러서 도달한 딜 목록 보기"><div class="nm">${won ? 'Won' : `${i + 1}.${escHtml(st)}`}</div>`
+           + `<div class="n">${reached[i]}<small>건 도달</small></div>`
+           + `<div class="sub">${won ? '&nbsp;' : `진행 중 ${open[i]} · 이탈 ${drop[i]}`}</div></div>`;
+    });
+    flow.innerHTML = h;
+    const tot = reached[0] ? (reached[n - 1] / reached[0] * 100).toFixed(1) : null;
+    document.getElementById('conv-total').innerHTML = tot == null ? '' :
+        `${escHtml(boardOwnerLabel())} · Qualified Lead → Won <b>${tot}%</b> (${reached[n - 1]} / ${reached[0]})`;
+}
+
+// 단계 상자 클릭: 그 단계에 도달한 딜 목록 (다음 단계로 감 / 진행 중 / 이탈)
+function openConvList(i, anchor) {
+    const c = boardState.convCalc, json = boardState.json || {};
+    if (!c) return;
+    const st = CONV_STAGES[i], won = st === 'Closed Won', last = CONV_STAGES.length - 1;
+    const byId = {}; (json.data || []).forEach(d => byId[d.id] = d);
+    const res = d => won ? { t: 'Won', c: '#15803d', o: 0 }
+        : d.max > i ? { t: `다음 단계로 (${d.max === last ? 'Won' : CONV_STAGES[d.max]}까지)`, c: '#15803d', o: 0 }
+        : (d.cur === 'Lost' || d.cur === 'Pending') ? { t: `이탈 (${d.cur})`, c: '#dc2626', o: 2 }
+        : { t: '이 단계에서 진행 중', c: '#d97706', o: 1 };
+    const list = c.deals.filter(d => d.max >= i)
+        .map(d => ({ d, r: res(d) }))
+        .sort((a, b) => a.r.o - b.r.o || String(b.d.at[i]).localeCompare(String(a.d.at[i])));
+    const cnt = [0, 0, 0]; list.forEach(x => cnt[x.r.o]++);
+    const ymd = iso => { const d = new Date(iso); return isNaN(d) ? '-' : `${d.getMonth() + 1}/${d.getDate()}`; };
+    document.getElementById('tm-title').textContent = `${won ? 'Won' : `${i + 1}.${st}`} 도달 딜 ${list.length}건`;
+    document.getElementById('tm-sub').textContent = `${boardOwnerLabel()} · ${new Date().getFullYear()}년 생성 딜`
+        + (won ? '' : ` · 다음 단계로 ${cnt[0]} · 진행 중 ${cnt[1]} · 이탈 ${cnt[2]}`);
+    document.getElementById('tm-one').innerHTML = '<thead><tr><th>딜카드</th><th>담당자</th><th>생성일</th><th>이 단계 도달일</th><th>결과</th><th>지금 단계</th></tr></thead><tbody>'
+        + (list.length ? list.map(({ d, r }) => {
+            const card = byId[d.id] || {};
+            return `<tr><td><a target="_blank" rel="noopener" href="https://app.hubspot.com/contacts/${json.portal_id}/record/0-3/${encodeURIComponent(d.id)}">${esc(card.name || '(이름 없음)')}</a></td>`
+                + `<td>${esc(d.owner || '')}</td><td>${ymd(d.created)}</td><td>${ymd(d.at[i])}</td>`
+                + `<td><b style="color:${r.c}">${esc(r.t)}</b></td><td>${esc(card.stage || d.cur || '-')}</td></tr>`;
+        }).join('') : '<tr><td class="empty" colspan="6">없음</td></tr>') + '</tbody>';
+    document.getElementById('tm-grid').style.display = 'none';
+    document.getElementById('tm-one-wrap').style.display = '';
+    showTrendModal(anchor);
 }
 
 // 카드현황 가로 스크롤바를 보드 위쪽에 둔다: 위쪽 빈 막대의 너비를 보드 내용 너비와 같게 하고 스크롤 위치를 서로 맞춤
