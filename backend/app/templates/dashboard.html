@@ -119,6 +119,10 @@
         .kpi-card.purple .value { color: var(--purple); }
         .kpi-grid.three { grid-template-columns: repeat(3, 1fr); margin-bottom: 16px; }
         .kpi-grid.three + .kpi-grid.three { margin-bottom: 24px; }
+        .kpi-grid.four { grid-template-columns: repeat(4, 1fr); }
+        .kpi-card.bg-gray { background: #f1f5f9; }
+        .kpi-card.bg-lemon { background: #fefce8; border-color: #fde68a; }
+        .kpi-card .value.rate-ok { color: #15803d; } .kpi-card .value.rate-warn { color: #d97706; } .kpi-card .value.rate-bad { color: #dc2626; }
         .kpi-card .value .value-sub { font-size: 20px; font-weight: 600; color: var(--text-muted); margin-left: 4px; }
         .kpi-card .value .value-sub b { color: var(--text); font-weight: 700; }
 
@@ -895,10 +899,16 @@
             <h2 id="rev-dash-title">매출 현황</h2>
             <span class="from">'대시보드' 시트</span>
         </div>
-        <div class="kpi-grid">
-            <div class="kpi-card blue"><div class="label" id="rev-kpi-ytd-label">연간 누적 매출</div><div class="value" id="rev-kpi-ytd">-</div><div class="sub" id="rev-kpi-ytd-sub"></div></div>
-            <div class="kpi-card green"><div class="label">연간 목표 달성률</div><div class="value" id="rev-kpi-rate">-</div><div class="sub" id="rev-kpi-rate-sub"></div></div>
-            <div class="kpi-card amber"><div class="label" id="rev-kpi-month-label">최근 월 매출</div><div class="value" id="rev-kpi-month">-</div><div class="sub" id="rev-kpi-month-sub"></div></div>
+        <!-- 1줄: 연간 목표 / 연간 누적 매출 / 연간 달성률, 2줄: 월간 목표 / 월 매출 / 월 달성률 / 당월 신규 고객사 -->
+        <div class="kpi-grid three">
+            <div class="kpi-card bg-gray"><div class="label" id="rev-kpi-ytgt-label">연간 목표</div><div class="value" id="rev-kpi-ytgt">-</div><div class="sub" id="rev-kpi-ytgt-sub"></div></div>
+            <div class="kpi-card blue bg-gray"><div class="label" id="rev-kpi-ytd-label">연간 누적 매출</div><div class="value" id="rev-kpi-ytd">-</div><div class="sub" id="rev-kpi-ytd-sub"></div></div>
+            <div class="kpi-card bg-gray"><div class="label">연간 달성률</div><div class="value" id="rev-kpi-rate">-</div><div class="sub" id="rev-kpi-rate-sub"></div></div>
+        </div>
+        <div class="kpi-grid four">
+            <div class="kpi-card bg-lemon"><div class="label" id="rev-kpi-mtgt-label">월간 목표</div><div class="value" id="rev-kpi-mtgt">-</div><div class="sub" id="rev-kpi-mtgt-sub"></div></div>
+            <div class="kpi-card blue bg-lemon"><div class="label" id="rev-kpi-month-label">월 매출</div><div class="value" id="rev-kpi-month">-</div><div class="sub" id="rev-kpi-month-sub"></div></div>
+            <div class="kpi-card bg-lemon"><div class="label" id="rev-kpi-mrate-label">월 달성률</div><div class="value" id="rev-kpi-mrate">-</div><div class="sub" id="rev-kpi-mrate-sub"></div></div>
             <div class="kpi-card purple"><div class="label">당월 신규 고객사</div><div class="value" id="rev-kpi-new">-</div><div class="sub" id="rev-kpi-new-sub"></div></div>
         </div>
         <div class="charts-grid">
@@ -2182,23 +2192,43 @@ function renderRevDashboard(d, company) {
     let last = -1;
     totals.forEach((t, i) => { if (t > 0) last = i; });
 
-    document.getElementById('rev-kpi-ytd-label').textContent = `${year}년 누적 매출`;
-    document.getElementById('rev-kpi-ytd').textContent = fmtM(ytd);
-    document.getElementById('rev-kpi-ytd-sub').textContent = won(ytd);
-    // 연간 목표: 전사통합 '합계/목표/매출액' 행의 같은 연도 합계
+    const setTxt = (id, t) => { document.getElementById(id).textContent = t; };
+    // 달성률 색: 100% 이상 초록, 80% 이상 주황, 그 아래 빨강
+    const setRate = (id, r) => {
+        const el = document.getElementById(id);
+        el.textContent = rateTxt(r);
+        el.classList.remove('rate-ok', 'rate-warn', 'rate-bad');
+        if (r != null) el.classList.add(r >= 100 ? 'rate-ok' : r >= 80 ? 'rate-warn' : 'rate-bad');
+    };
+    const gap = (act, tgt) => { const g = act - tgt; return `목표 대비 ${g >= 0 ? '+' : '-'}${fmtM(Math.abs(g))}`; };
+
+    // 연간: 목표는 전사통합 '합계/목표/매출액' 행의 같은 연도 합계
     const tgtRow = company && company.rows.find(r => r.group === '합계' && r.kind === '목표' && r.metric === '매출액');
-    const tgt = tgtRow && tgtRow.years[String(year)] ? tgtRow.years[String(year)].total : null;
-    const rate = pct(ytd, tgt);
-    const rateEl = document.getElementById('rev-kpi-rate');
-    rateEl.textContent = rateTxt(rate);
-    document.getElementById('rev-kpi-rate-sub').textContent = tgt ? `목표 ${fmtM(tgt)} ('전사통합' 시트)` : '목표 정보 없음';
+    const tgtY = tgtRow && tgtRow.years[String(year)];
+    const tgt = tgtY ? tgtY.total : null;
+    setTxt('rev-kpi-ytgt-label', `${year}년 목표`);
+    setTxt('rev-kpi-ytgt', tgt ? fmtM(tgt) : '-');
+    setTxt('rev-kpi-ytgt-sub', tgt ? `${won(tgt)} · '전사통합' 시트` : '목표 정보 없음');
+    setTxt('rev-kpi-ytd-label', `${year}년 누적 매출`);
+    setTxt('rev-kpi-ytd', fmtM(ytd));
+    setTxt('rev-kpi-ytd-sub', won(ytd));
+    setRate('rev-kpi-rate', pct(ytd, tgt));
+    setTxt('rev-kpi-rate-sub', tgt ? gap(ytd, tgt) : '목표 정보 없음');
+
+    // 월간: 매출이 있는 마지막 달 기준, 목표는 같은 행의 그 달 값
     if (last >= 0) {
         const r = m.rows[last], prev = last > 0 ? totals[last - 1] : null;
-        document.getElementById('rev-kpi-month-label').textContent = `${r.month} 매출`;
-        document.getElementById('rev-kpi-month').textContent = fmtM(r.total);
+        const mt = tgtY && tgtY.months ? tgtY.months[last] : null;
+        setTxt('rev-kpi-mtgt-label', `${r.month} 목표`);
+        setTxt('rev-kpi-mtgt', mt ? fmtM(mt) : '-');
+        setTxt('rev-kpi-mtgt-sub', mt ? `${won(mt)} · '전사통합' 시트` : '목표 정보 없음');
+        setTxt('rev-kpi-month-label', `${r.month} 매출`);
+        setTxt('rev-kpi-month', fmtM(r.total));
         const diff = prev ? ((r.total - prev) / prev * 100) : null;
-        document.getElementById('rev-kpi-month-sub').textContent =
-            prev ? `전월 ${fmtM(prev)} 대비 ${diff >= 0 ? '+' : ''}${diff.toFixed(1)}%` : '';
+        setTxt('rev-kpi-month-sub', prev ? `전월 ${fmtM(prev)} 대비 ${diff >= 0 ? '+' : ''}${diff.toFixed(1)}%` : '');
+        setTxt('rev-kpi-mrate-label', `${r.month} 달성률`);
+        setRate('rev-kpi-mrate', pct(r.total, mt));
+        setTxt('rev-kpi-mrate-sub', mt ? gap(r.total, mt) : '목표 정보 없음');
     }
     const nc = d.new_customers || [];
     document.getElementById('rev-kpi-new').textContent = nc.length + '곳';
