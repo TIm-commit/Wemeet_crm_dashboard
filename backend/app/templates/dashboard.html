@@ -991,6 +991,18 @@
     <div class="board-scroll-top" id="board-scroll-top"><div></div></div>
     <div class="board" id="board"></div>
 
+    <!-- 선택한 담당자의 카드 수 변화 (월별: 올해, 주별: 최근 12주) -->
+    <div class="table-card" style="margin-top:20px">
+        <div class="moves-head" style="flex-wrap:wrap">
+            <h3 id="trend-title" style="margin:0">카드 수 변화</h3>
+            <button class="mql-filter-btn active" data-trend="month">월별 (올해)</button>
+            <button class="mql-filter-btn" data-trend="week">주별 (최근 12주)</button>
+        </div>
+        <div class="chart-note"><b>산출 근거</b> HubSpot 딜 단계 변경 이력으로 각 기간 말(이번 기간은 지금) 시점의 단계를 되돌려 셈 · 막대 = 기간 말 진행 중(1~6단계) 카드 수, Won·Lost·Pending은 아래 표 · 신규 카드는 딜 생성일 기준 · 2026-02-09 이전 단계는 HubSpot 이력이 없어 첫 기록 단계로 봄 · 담당자는 현재 담당자 기준 · 주는 월요일 시작</div>
+        <div class="chart-container" style="height:300px"><canvas id="chart-trend"></canvas></div>
+        <div class="rev-wrap" style="margin-top:14px"><table class="rev-table" id="trend-table"></table></div>
+    </div>
+
     <div class="table-card" style="margin-top:20px">
         <div class="moves-head">
             <h3 id="moves-title">최근 30일 단계 이동</h3>
@@ -2501,8 +2513,93 @@ async function loadDealBoard() {
     document.querySelectorAll('[data-scope]').forEach(b => {
         b.onclick = () => { boardState.moveScope = b.dataset.scope; renderStageMoves(); };
     });
+    document.querySelectorAll('[data-trend]').forEach(b => {
+        b.onclick = () => { boardState.trend = b.dataset.trend; renderCardTrend(); };
+    });
     renderDealBoard();
+    renderCardTrend();
     renderStageMoves();
+}
+
+// 카드 수 변화: 딜별 단계 이력(timelines)으로 기간 말 시점의 단계별 카드 수와 기간 중 이동 건수를 계산
+const TREND_OPEN = ['Qualified Lead', 'Discovery', 'Appointment', 'Opportunity', 'Proposal', 'Negotiation'];
+function trendPeriods(mode) {
+    const now = new Date(), out = [];
+    if (mode === 'week') {
+        const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+        for (let k = 11; k >= 0; k--) {
+            const st = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() - 7 * k);
+            const en = new Date(st.getFullYear(), st.getMonth(), st.getDate() + 7);
+            out.push({ label: `${st.getMonth() + 1}/${st.getDate()}주`, start: st, end: en > now ? now : en, now: en > now });
+        }
+    } else {
+        for (let m = 0; m <= now.getMonth(); m++) {
+            const st = new Date(now.getFullYear(), m, 1), en = new Date(now.getFullYear(), m + 1, 1);
+            out.push({ label: `${m + 1}월`, start: st, end: en > now ? now : en, now: en > now });
+        }
+    }
+    return out;
+}
+
+function renderCardTrend() {
+    const json = boardState.json || {};
+    const mode = boardState.trend || 'month';
+    document.querySelectorAll('[data-trend]').forEach(b => b.classList.toggle('active', b.dataset.trend === mode));
+    document.getElementById('trend-title').textContent = `카드 수 변화 · ${boardOwnerLabel()}`;
+    const tls = (json.timelines || []).filter(t => boardState.owners.has(t.owner))
+        .map(t => t.steps.map(([at, st]) => [new Date(at), st]));
+    const periods = trendPeriods(mode);
+    const stageAt = (steps, t) => { let s = null; for (const [at, st] of steps) { if (at < t) s = st; else break; } return s; };
+    const rows = periods.map(p => {
+        const cnt = {};
+        let created = 0, adv = 0, won = 0, lost = 0, pend = 0;
+        tls.forEach(steps => {
+            const s = stageAt(steps, p.end);
+            if (s) cnt[s] = (cnt[s] || 0) + 1;
+            steps.forEach(([at, st], i) => {
+                if (at < p.start || at >= p.end) return;
+                if (i === 0) { created++; return; }
+                const from = steps[i - 1][1];
+                if (st === 'Closed Won') won++;
+                else if (st === 'Lost') lost++;
+                else if (st === 'Pending') pend++;
+                else if (TREND_OPEN.indexOf(st) > TREND_OPEN.indexOf(from) && TREND_OPEN.includes(from)) adv++;
+            });
+        });
+        const open = TREND_OPEN.reduce((a, st) => a + (cnt[st] || 0), 0);
+        return { p, cnt, created, adv, won, lost, pend, open };
+    });
+
+    const stages = TREND_OPEN;  // Pending은 계속 쌓여 막대를 덮으므로 표에만 표시
+    if (charts.cardTrend) charts.cardTrend.destroy();
+    charts.cardTrend = new Chart(document.getElementById('chart-trend'), {
+        type: 'bar',
+        data: { labels: periods.map(p => p.label + (p.now ? ' (진행 중)' : '')),
+                datasets: stages.map(st => ({ label: st, data: rows.map(r => r.cnt[st] || 0),
+                    backgroundColor: STAGE_COLORS[st] || '#64748b', borderRadius: 2 })) },
+        options: {
+            responsive: true, maintainAspectRatio: false, layout: { padding: { top: 20 } },
+            interaction: { mode: 'index', intersect: false },
+            plugins: { stackedTotal: { display: true }, legend: { position: 'top', labels: { boxWidth: 12, padding: 12 } },
+                       tooltip: { filter: it => it.parsed.y > 0,
+                                  callbacks: { footer: items => '합계: ' + items.reduce((a, it) => a + it.parsed.y, 0) + '건' } } },
+            scales: { x: { stacked: true, grid: { display: false } },
+                      y: { stacked: true, beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#334155' } } },
+        },
+    });
+
+    const num = (v, cls = '') => `<td class="${v ? cls : 'muted'}">${v ? v : '-'}</td>`;
+    let h = '<thead><tr><th>기간</th><th>신규 카드</th><th>단계 전진</th><th>Won</th><th>Lost</th><th>Pending 전환</th>'
+          + '<th class="sum">기간 말 진행 중 (1~6단계)</th><th>전기 대비</th><th>Pending 보유</th></tr></thead><tbody>';
+    rows.forEach((r, i) => {
+        const d = i ? r.open - rows[i - 1].open : null;
+        h += `<tr><td class="l">${esc(r.p.label)}${r.p.now ? ' <span style="color:var(--text-muted);font-weight:400">(진행 중)</span>' : ''}</td>`
+           + num(r.created) + num(r.adv) + num(r.won) + num(r.lost) + num(r.pend)
+           + `<td class="sum">${r.open}</td>`
+           + (d == null ? '<td class="muted">-</td>' : `<td style="color:${d > 0 ? '#4ade80' : d < 0 ? '#f87171' : 'var(--text-muted)'}">${d > 0 ? '+' : ''}${d}</td>`)
+           + num(r.cnt['Pending'] || 0) + '</tr>';
+    });
+    document.getElementById('trend-table').innerHTML = h + '</tbody>';
 }
 
 // 최근 30일 딜 단계 이동 이력 (Pending 이동은 보류 사유 표시)

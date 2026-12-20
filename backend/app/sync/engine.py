@@ -347,7 +347,7 @@ async def sync_deal_contact_associations() -> dict[str, Any]:
         db.close()
 
 
-STAGE_HISTORY_DAYS = 45  # 이 기간 안에 수정된 딜만 단계 이력을 받는다 (화면은 최근 30일 표시)
+STAGE_HISTORY_DAYS = None  # None = 모든 딜의 단계 이력을 받는다 (카드현황 '카드 수 변화'가 올해 1월부터 되돌려 계산하므로)
 
 
 async def sync_deal_stage_history() -> dict[str, Any]:
@@ -355,7 +355,7 @@ async def sync_deal_stage_history() -> dict[str, Any]:
     db = SessionLocal()
     meta = _get_or_create_metadata(db, "deal_stage_history")
     started = datetime.now(timezone.utc)
-    cutoff = started - timedelta(days=STAGE_HISTORY_DAYS)
+    cutoff = started - timedelta(days=STAGE_HISTORY_DAYS) if STAGE_HISTORY_DAYS else None
     try:
         deal_ids = []
         for deal_id, modified in (
@@ -367,7 +367,7 @@ async def sync_deal_stage_history() -> dict[str, Any]:
                 continue
             if modified.tzinfo is None:
                 modified = modified.replace(tzinfo=timezone.utc)
-            if modified >= cutoff:
+            if cutoff is None or modified >= cutoff:
                 deal_ids.append(deal_id)
         rows = await HubSpotClient().get_deal_stage_history(deal_ids)
 

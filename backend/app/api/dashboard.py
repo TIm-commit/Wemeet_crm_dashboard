@@ -692,7 +692,35 @@ def get_deal_board(db: Session = Depends(get_db)):
         "data": cards,
         "moves": _recent_stage_moves(db, deals, props),
         "move_days": MOVE_DAYS,
+        "timelines": _deal_timelines(db, deals),
     }
+
+
+def _deal_timelines(db: Session, deals: list) -> list[dict]:
+    """딜마다 단계 이력 [[변경 시각 ISO, 단계 이름], ...] (시간순). 카드현황 '카드 수 변화'에서
+    지난 달 말·주 말 시점의 단계를 되돌려 계산하는 데 쓴다. 첫 시점은 딜 생성일이다."""
+    by_id = {d.hs_object_id: d for d in deals}
+    if not by_id:
+        return []
+    hist: dict[int, list] = {}
+    for h in db.query(RawDealStageHistory).filter(RawDealStageHistory.deal_id.in_(list(by_id))).all():
+        hist.setdefault(h.deal_id, []).append((_utc(h.changed_at), DEALSTAGE_MAP.get(h.stage_code, h.stage_code)))
+    out = []
+    for deal_id, d in by_id.items():
+        steps = sorted(hist.get(deal_id, []))
+        created = _utc(d.createdate) if d.createdate else None
+        if not steps and created:
+            steps = [(created, d.dealstage_label or "(단계 없음)")]
+        elif created and steps[0][0] > created:
+            # HubSpot 단계 이력은 2026-02-09(파이프라인 이전)부터 남아 있어, 그 전은 생성일부터 첫 기록 단계에 있었던 것으로 본다
+            steps.insert(0, (created, steps[0][1]))
+        clean = []
+        for at, st in steps:  # 같은 단계가 이어지면(파이프라인만 바뀐 경우 등) 하나로
+            if not clean or clean[-1][1] != st:
+                clean.append((at, st))
+        out.append({"id": str(deal_id), "owner": d.owner_name,
+                    "steps": [[at.isoformat(), st] for at, st in clean]})
+    return out
 
 
 MOVE_DAYS = 30
