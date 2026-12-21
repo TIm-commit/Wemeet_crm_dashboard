@@ -2525,7 +2525,7 @@ function renderRevCompany() {
 
     // 파트·제품별 표: 제품마다 목표 / 실적 / 달성률 3줄
     document.getElementById('rev-c-table-title').innerHTML =
-        `${y}년 파트·제품별 목표·실적 (${metric})` + (isAmt ? '<span class="unit-note">단위: 백만원</span>' : '<span class="unit-note">단위: 곳 · 합계 칸은 엑셀 값 그대로</span>');
+        `${y}년 파트·제품별 목표·실적 (${metric})` + (isAmt ? '<span class="unit-note">단위: 백만원</span>' : '<span class="unit-note">단위: 곳 · 맨 위 전사 합계는 제품별 거래처 수의 합 · 합계 칸은 엑셀 값 그대로</span>');
     const groups = [];
     c.rows.forEach(r => {
         if (r.metric !== metric) return;
@@ -2533,6 +2533,10 @@ function renderRevCompany() {
         if (!g) groups.push(g = { group: r.group, product: r.product });
         g[r.kind] = ys(r);
     });
+    // 전사 합계 묶음은 맨 위에. 거래처수는 엑셀에 합계 행이 없어 위 KPI와 같은 제품별 합(tgt·act)을 넣는다
+    const ti = groups.findIndex(g => g.group === '합계');
+    const totalG = ti >= 0 ? groups.splice(ti, 1)[0] : (isAmt ? null : { group: '합계', product: '합계', '목표': tgt, '실적': act });
+    if (totalG) groups.unshift(totalG);
     let h = '<thead><tr><th class="l">파트</th><th class="l">제품</th><th class="l">구분</th>' + months.map(mm => `<th>${mm}</th>`).join('') + '<th class="sum">합계</th></tr></thead><tbody>';
     let prevG = null;
     groups.forEach(g => {
