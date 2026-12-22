@@ -121,6 +121,17 @@
         .kpi-grid.three + .kpi-grid.three { margin-bottom: 24px; }
         .kpi-grid.four { grid-template-columns: repeat(4, 1fr); }
         /* 2027 KPI (KPI지표 시트 S·D 항목) */
+        /* 제품별 월 거래처 수: 숫자에 마우스를 올리거나 누르면 바로 뜨는 전월 대비 말풍선 */
+        #rev-cust-table td[data-tip] { position: relative; cursor: pointer; }
+        #rev-cust-table td[data-tip]::after {
+            content: attr(data-tip); position: absolute; bottom: calc(100% - 2px); right: 4px; z-index: 20;
+            background: #0f172a; color: #fff; font-size: 12px; font-weight: 600; padding: 4px 8px; border-radius: 6px;
+            white-space: nowrap; pointer-events: none; opacity: 0; transform: translateY(4px); transition: opacity .12s, transform .12s;
+        }
+        #rev-cust-table td[data-tip]:hover::after, #rev-cust-table td[data-tip].tip-on::after { opacity: 1; transform: none; }
+        #rev-cust-table td[data-tip]:hover, #rev-cust-table td[data-tip].tip-on { background: #eff6ff; }
+        #rev-cust-table td.up[data-tip]::after { background: #15803d; }
+        #rev-cust-table td.down[data-tip]::after { background: #dc2626; }
         .kpi27-head { display:flex; align-items:baseline; gap:10px; margin: 4px 0 10px; }
         .kpi27-head h3 { font-size:15px; font-weight:700; margin:0; }
         .kpi27-head span { font-size:12px; color:var(--text-muted); }
@@ -1060,7 +1071,7 @@
             <div class="rev-wrap"><table class="rev-table" id="rev-product-table"></table></div>
         </div>
         <div class="table-card">
-            <h3>제품별 월 거래처 수<span class="unit-note" id="rev-cust-note">단위: 곳 · '전사통합' 시트 '실적 / 거래처수' 행 기준 (숫자에 마우스를 올리면 전월 대비 증감)</span></h3>
+            <h3>제품별 월 거래처 수<span class="unit-note" id="rev-cust-note">단위: 곳 · '전사통합' 시트 '실적 / 거래처수' 행 기준 (숫자에 마우스를 올리거나 누르면 전월 대비 증감)</span></h3>
             <div class="rev-wrap"><table class="rev-table" id="rev-cust-table"></table></div>
         </div>
         <div class="charts-grid">
@@ -2699,8 +2710,9 @@ function renderRevDashboard(d, company) {
     const ccell = (v, prev) => {
         if (!v) return `<td class="muted">-</td>`;
         const d = prev == null ? null : v - (prev || 0);
-        const tip = d == null ? '' : `전월 대비 ${d > 0 ? '+' : ''}${d}곳`;
-        return `<td title="${tip}">${fmt(v)}</td>`;
+        if (d == null) return `<td>${fmt(v)}</td>`;
+        const tip = d === 0 ? '전월과 같음' : `전월 대비 ${d > 0 ? '▲ +' : '▼ '}${d}곳`;
+        return `<td class="${d > 0 ? 'up' : d < 0 ? 'down' : ''}" data-tip="${tip}">${fmt(v)}</td>`;
     };
     const ctot = Array(nM).fill(0);
     // 마지막 열: 1월~최근 매출 월까지의 월평균 거래처 수 (거래처 수는 월끼리 더할 수 없으므로 합계 대신)
@@ -2716,7 +2728,17 @@ function renderRevDashboard(d, company) {
     });
     ch += '<tr class="total"><td class="l" title="고객사가 여러 제품을 쓰면 제품마다 셈">합계 (제품별 합)</td>' + ctot.map((v, i) => ccell(v, i ? ctot[i - 1] : null)).join('')
         + `<td class="sum">${avg(ctot)}</td></tr></tbody>`;
-    document.getElementById('rev-cust-table').innerHTML = custRows.length ? ch
+    const custTable = document.getElementById('rev-cust-table');
+    if (!custTable.dataset.tipBound) {  // 클릭하면 말풍선 고정, 다른 곳을 누르면 닫힘
+        custTable.dataset.tipBound = '1';
+        custTable.addEventListener('click', e => {
+            const td = e.target.closest('td[data-tip]');
+            const was = td && td.classList.contains('tip-on');
+            custTable.querySelectorAll('td.tip-on').forEach(x => x.classList.remove('tip-on'));
+            if (td && !was) td.classList.add('tip-on');
+        });
+    }
+    custTable.innerHTML = custRows.length ? ch
         : '<tbody><tr><td class="muted" style="text-align:center">엑셀 \'전사통합\' 시트에서 거래처수 행을 찾지 못했습니다</td></tr></tbody>';
 
     // 상위 3 고객사
