@@ -10,7 +10,7 @@ from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.lookups import HUBSPOT_PORTAL_ID, LIFECYCLE_LABEL_MAP, TEAM_OWNERS
+from app.lookups import DEALSTAGE_MAP, HUBSPOT_PORTAL_ID, LIFECYCLE_LABEL_MAP, OWNER_MAP, TEAM_OWNERS
 from app.models.mart import MartDailyLeads, MartOwnerActivity, MartUncontactedLead
 from app.models.raw import RawCall, RawCallContact, RawCompany, RawContact, RawDeal, RawDealCompany, RawDealContact
 from app.models.staging import StgContact, StgDeal
@@ -437,6 +437,8 @@ def monthly_leads(
 STAGE_CLOSED_WON = "3086037740"
 STAGES_4_TO_7 = {"3086037736", "3086037738", "3086037739", "3086037740"}
 CALL_CONNECTED = "f240bbac-87c9-4f6e-bf70-924b57d47db7"
+# AE 파이프라인 1~7단계 순서 (QL → Closed Won). 회사별 '가장 높은 단계' 표시용
+AE_STAGE_ORDER = ["3086037734", "3086037735", "3086037737", "3086037736", "3086037738", "3086037739", "3086037740"]
 
 
 @router.get("/marketing/kpi-sales")
@@ -444,34 +446,65 @@ def kpi_sales(
     year: int | None = Query(None),
     db: Session = Depends(get_db),
 ):
-    """2027 KPI S1·S2·S3·S4·D1·D2 (기준은 바로 위 주석)."""
+    """2027 KPI S1·S2·S3·S4·D1·D2 (기준은 바로 위 주석). details = 카드 클릭 팝업용 근거 목록."""
     target_year = year or datetime.now(KST).year
     ds = _kpi_dataset(db, target_year)
     deal_key = {did: d["key"] for did, d in ds["deals"].items()}
+    day = lambda d: d.strftime("%Y-%m-%d") if d else None  # noqa: E731
+    dtm = lambda d: d.strftime("%Y-%m-%d %H:%M") if d else None  # noqa: E731
+    stage_rank = {sid: i for i, sid in enumerate(AE_STAGE_ORDER)}
 
     # 딜 상태 (AE 파이프라인)
-    s4_sum, s4_count = 0.0, 0
-    won_days: list[float] = []
+    s4_rows: list[dict] = []
+    s2_rows: list[dict] = []
     year_companies: dict[str, dict] = {}
-    for did, stage, created, closed, amount, prob, is_closed in db.query(
-        RawDeal.hs_object_id, RawDeal.dealstage, RawDeal.createdate, RawDeal.closedate,
-        RawDeal.amount, RawDeal.hs_deal_stage_probability, RawDeal.hs_is_closed,
+    for did, name, stage, created, closed, amount, prob, is_closed, owner in db.query(
+        RawDeal.hs_object_id, RawDeal.dealname, RawDeal.dealstage, RawDeal.createdate, RawDeal.closedate,
+        RawDeal.amount, RawDeal.hs_deal_stage_probability, RawDeal.hs_is_closed, RawDeal.hubspot_owner_id,
     ).filter(RawDeal.is_archived == False, RawDeal.pipeline == AE_PIPELINE_ID):  # noqa: E712
         c_kst, cl_kst = _to_kst(created), _to_kst(closed)
+        label = DEALSTAGE_MAP.get(stage or "", stage or "-")
+        own = OWNER_MAP.get(str(owner or ""), "")
         if not is_closed:
-            if amount:
-                s4_sum += float(amount) * float(prob or 0)
-            s4_count += 1
+            amt, pr = float(amount or 0), float(prob or 0)
+            s4_rows.append({"id": str(did), "name": name or "", "owner": own, "stage": label,
+                            "amount": amt, "prob": round(pr * 100), "weighted": amt * pr})
         if stage == STAGE_CLOSED_WON and cl_kst and cl_kst.year == target_year and c_kst:
-            won_days.append(max(0.0, (cl_kst - c_kst).total_seconds() / 86400))
+            raw = (cl_kst - c_kst).total_seconds() / 86400
+            s2_rows.append({"id": str(did), "name": name or "", "owner": own, "created": day(c_kst),
+                            "closed": day(cl_kst), "days": round(max(0.0, raw), 1), "clamped": raw < 0})
         if c_kst and c_kst.year == target_year:
-            co = year_companies.setdefault(deal_key.get(did, f"D{did}"), {"won": False, "adv": False})
+            key = deal_key.get(did, f"D{did}")
+            co = year_companies.setdefault(key, {"won": False, "adv": False, "deals": [], "top": -1, "first": None})
+            if co["first"] is None or (c_kst, did) < co["first"][:2]:
+                co["first"] = (c_kst, did, own)  # 회사 담당자 = 올해 첫 딜 담당자
             co["won"] |= stage == STAGE_CLOSED_WON
             co["adv"] |= stage in STAGES_4_TO_7
+            co["top"] = max(co["top"], stage_rank.get(stage, -1))
+            co["deals"].append({"id": str(did), "name": name or "", "stage": label, "owner": own, "created": day(c_kst)})
 
     n_co = len(year_companies)
     s1_num = sum(1 for c in year_companies.values() if c["won"])
     s3_num = sum(1 for c in year_companies.values() if c["adv"])
+    s4_sum = sum(r["weighted"] for r in s4_rows)
+    won_days = [r["days"] for r in s2_rows]
+
+    # 회사 이름
+    co_ids = [int(k) for k in year_companies if k.isdigit()]
+    co_names = {str(i): n for i, n in db.query(RawCompany.hs_object_id, RawCompany.name).filter(RawCompany.hs_object_id.in_(co_ids))} if co_ids else {}
+    company_rows = []
+    for key, co in year_companies.items():
+        if key.isdigit():
+            nm = co_names.get(key) or "(회사명 없음)"
+        else:
+            nm = f"(회사 미연결) {co['deals'][0]['name']}"
+        top = AE_STAGE_ORDER[co["top"]] if co["top"] >= 0 else None
+        company_rows.append({"key": key, "company_id": key if key.isdigit() else None, "name": nm,
+                             "owner": co["first"][2] if co["first"] else "",
+                             "won": co["won"], "adv": co["adv"],
+                             "top_stage": DEALSTAGE_MAP.get(top, "Lost·Pending") if top else "Lost·Pending",
+                             "deals": sorted(co["deals"], key=lambda d: d["created"] or "", reverse=True)})
+    company_rows.sort(key=lambda r: (not r["won"], not r["adv"], r["name"]))
 
     # 통화 (MQL 연락처에 연결된 통화)
     mql_at = {m["id"]: m["mql_at"] for m in ds["mqls"]}
@@ -495,20 +528,66 @@ def kpi_sales(
     calls_conn = sum(1 for lst in calls_by_contact.values() for _, d in lst if d == CALL_CONNECTED)
     link_meta = db.query(SyncMetadata).filter_by(object_type="call_contacts").first()
 
+    # MQL 연락처 목록 (D1·D2 근거)
+    mql_rows = []
+    if mql_at:
+        people = {cid: (fn, ln, co) for cid, fn, ln, co in db.query(
+            RawContact.hs_object_id, RawContact.firstname, RawContact.lastname, RawContact.company
+        ).filter(RawContact.hs_object_id.in_(list(mql_at)))}
+        for cid, at in mql_at.items():
+            fn, ln, co = people.get(cid, ("", "", ""))
+            lst = sorted(calls_by_contact.get(cid, []))
+            first = lst[0][0] if lst else None
+            mql_rows.append({
+                "id": str(cid), "name": (f"{ln or ''}{fn or ''}").strip() or "(이름 없음)", "company": (co or "").strip(),
+                "mql_at": dtm(at), "first_call": dtm(first),
+                "hours": round((first - at).total_seconds() / 3600, 1) if first else None,
+                "calls": len(lst), "connected": sum(1 for _, d in lst if d == CALL_CONNECTED),
+            })
+        mql_rows.sort(key=lambda r: r["mql_at"] or "", reverse=True)
+
     def pct(n, d):
         return round(n / d * 100, 1) if d else None
 
+    # 담당자별 S1~S4 (S1·S3 = 회사의 올해 첫 딜 담당자, S2·S4 = 딜 담당자)
+    owners: dict[str, dict] = {}
+    blank = lambda: {"co": 0, "won": 0, "adv": 0, "days": [], "s4": 0.0, "s4n": 0}  # noqa: E731
+    for r in company_rows:
+        o = owners.setdefault(r["owner"] or "(담당자 없음)", blank())
+        o["co"] += 1; o["won"] += r["won"]; o["adv"] += r["adv"]  # noqa: E702
+    for r in s2_rows:
+        owners.setdefault(r["owner"] or "(담당자 없음)", blank())["days"].append(r["days"])
+    for r in s4_rows:
+        o = owners.setdefault(r["owner"] or "(담당자 없음)", blank())
+        o["s4"] += r["weighted"]; o["s4n"] += 1  # noqa: E702
+    order = {n: i for i, n in enumerate(TEAM_OWNERS)}
+    by_owner = [{
+        "owner": n,
+        "S1": {"value": pct(o["won"], o["co"]), "num": o["won"], "den": o["co"]},
+        "S2": {"value": round(sum(o["days"]) / len(o["days"]), 1) if o["days"] else None, "num": len(o["days"])},
+        "S3": {"value": pct(o["adv"], o["co"]), "num": o["adv"], "den": o["co"]},
+        "S4": {"value": round(o["s4"]), "num": o["s4n"]},
+    } for n, o in sorted(owners.items(), key=lambda kv: (kv[0] not in order, order.get(kv[0], 0), -kv[1]["s4"]))]
+
     return {
         "year": target_year,
+        "portal_id": HUBSPOT_PORTAL_ID,
         "S1": {"value": pct(s1_num, n_co), "num": s1_num, "den": n_co},
         "S2": {"value": round(sum(won_days) / len(won_days), 1) if won_days else None, "num": len(won_days)},
         "S3": {"value": pct(s3_num, n_co), "num": s3_num, "den": n_co},
-        "S4": {"value": round(s4_sum), "num": s4_count},
+        "S4": {"value": round(s4_sum), "num": len(s4_rows)},
         "D1": {"value": round(sum(d1_hours) / len(d1_hours), 1) if d1_hours else None,
                "num": len(d1_hours), "den": len(mql_at)},
         "D2": {"value": pct(d2_num, len(mql_at)), "num": d2_num, "den": len(mql_at),
                "call_rate": pct(calls_conn, calls_all), "calls": calls_all, "calls_connected": calls_conn},
         "call_links_synced": bool(link_meta and link_meta.last_successful_sync_at),
+        "by_owner": by_owner,
+        "details": {
+            "companies": company_rows,
+            "won_deals": sorted(s2_rows, key=lambda r: r["closed"] or "", reverse=True),
+            "open_deals": sorted(s4_rows, key=lambda r: -r["weighted"]),
+            "mqls": mql_rows,
+        },
     }
 
 

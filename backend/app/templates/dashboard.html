@@ -129,6 +129,26 @@
         .kpi-grid.kpi27 .kpi-card .value { font-size: 26px; }
         .kpi-grid.kpi27 .kpi-card .basis { font-size: 11px; color: var(--text-muted); margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); line-height: 1.5; }
         .kpi-grid.kpi27:last-of-type { margin-bottom: 24px; }
+        .kpi-grid.kpi27 .kpi-card[data-kpi] { cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+        .kpi-grid.kpi27 .kpi-card[data-kpi]:hover { border-color: #93c5fd; box-shadow: 0 4px 14px rgba(59, 130, 246, .15); }
+        .kpi-grid.kpi27 .kpi-card .more { font-size: 11px; color: #1d4ed8; margin-top: 6px; }
+        .kpi-modal-tools { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+        .kpi-modal-tools input { border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; font-size: 13px; width: 220px; }
+        .kpi-modal-tools .note { font-size: 12px; color: var(--text-muted); margin-left: auto; }
+        #kpi-modal td.num, #kpi-modal th.num { text-align: right; white-space: nowrap; }
+        #kpi-modal tr.hit td:first-child { box-shadow: inset 3px 0 0 #22c55e; }
+        #kpi-modal .tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 4px; background: #dcfce7; color: #15803d; font-weight: 600; }
+        #kpi-modal .tag.no { background: #f1f5f9; color: #64748b; }
+        #kpi-modal .deal-line { font-size: 12px; color: var(--text-muted); }
+        .kpi-owner-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(15, 23, 42, .08); }
+        .kpi-owner-card h4 { font-size: 14px; margin: 0 0 8px; }
+        .kpi-owner-card h4 span { font-size: 12px; font-weight: 400; color: var(--text-muted); margin-left: 6px; }
+        #kpi-owner-table td { text-align: right; }
+        #kpi-owner-table td.l { text-align: left; }
+        #kpi-owner-table td.c { cursor: pointer; }
+        #kpi-owner-table td.c:hover { background: #eff6ff; }
+        #kpi-owner-table td .s { color: var(--text-muted); font-size: 11.5px; margin-left: 4px; }
+        #kpi-owner-table tr.total td { font-weight: 700; background: #f8fafc; border-top: 2px solid var(--border); }
         .kpi-card.bg-gray { background: #f1f5f9; }
         .kpi-card.kpi-link { cursor: pointer; transition: box-shadow .15s, transform .15s; }
         .kpi-card.kpi-link:hover { box-shadow: 0 4px 14px rgba(147, 51, 234, .25); transform: translateY(-1px); }
@@ -598,43 +618,67 @@
     <!-- 2027 KPI: 구글 시트 'KPI지표' 1번 항목 S1~S4·D1·D2 (기준은 backend/app/api/marketing.py kpi_sales 주석) -->
     <div class="kpi27-head"><h3>2027 KPI 지표</h3><span id="kpi27-year"></span></div>
     <div class="kpi-grid four kpi27">
-        <div class="kpi-card green">
+        <div class="kpi-card green" data-kpi="S1" onclick="openKpiModal('S1', this)" title="클릭하면 근거 목록">
             <div class="label">S1. 고객 전환율 (회사)</div>
             <div class="value" id="kpi-s1">-</div>
             <div class="sub" id="kpi-s1-sub"></div>
             <div class="basis">올해 딜이 생긴 회사 중 올해 딜이 지금 Closed Won인 회사 ÷ 올해 딜이 생긴 회사</div>
+            <div class="more">근거 목록 보기 ›</div>
         </div>
-        <div class="kpi-card blue">
+        <div class="kpi-card blue" data-kpi="S2" onclick="openKpiModal('S2', this)" title="클릭하면 근거 목록">
             <div class="label">S2. 평균 세일즈 사이클</div>
             <div class="value" id="kpi-s2">-</div>
             <div class="sub" id="kpi-s2-sub"></div>
             <div class="basis">올해 마감된 Closed Won 딜의 (마감일 - 생성일) 평균. 마감일이 생성일보다 빠르면 0일</div>
+            <div class="more">근거 목록 보기 ›</div>
         </div>
-        <div class="kpi-card amber">
+        <div class="kpi-card amber" data-kpi="S3" onclick="openKpiModal('S3', this)" title="클릭하면 근거 목록">
             <div class="label">S3. 4~7단계 전환율 (회사)</div>
             <div class="value" id="kpi-s3">-</div>
             <div class="sub" id="kpi-s3-sub"></div>
             <div class="basis">올해 딜이 생긴 회사 중 올해 딜이 지금 4~7단계(Opportunity~Closed Won)인 회사 ÷ 올해 딜이 생긴 회사</div>
+            <div class="more">근거 목록 보기 ›</div>
         </div>
-        <div class="kpi-card purple">
+        <div class="kpi-card purple" data-kpi="S4" onclick="openKpiModal('S4', this)" title="클릭하면 근거 목록">
             <div class="label">S4. 가중 파이프라인</div>
             <div class="value" id="kpi-s4">-</div>
             <div class="sub" id="kpi-s4-sub"></div>
             <div class="basis">AE 파이프라인 진행 중 딜의 금액 × 단계 확률 합계 (현재 시점)</div>
+            <div class="more">근거 목록 보기 ›</div>
         </div>
     </div>
+    <div class="kpi-owner-card">
+        <h4>담당자별 S1~S4<span>S1·S3 = 회사의 올해 첫 딜 담당자 기준, S2·S4 = 딜 담당자 기준 · 숫자를 누르면 그 담당자 근거 목록</span></h4>
+        <div class="rev-wrap"><table class="rev-table" id="kpi-owner-table"></table></div>
+    </div>
     <div class="kpi-grid four kpi27">
-        <div class="kpi-card blue">
+        <div class="kpi-card blue" data-kpi="D1" onclick="openKpiModal('D1', this)" title="클릭하면 근거 목록">
             <div class="label">D1. MQL 첫 연락 시간</div>
             <div class="value" id="kpi-d1">-</div>
             <div class="sub" id="kpi-d1-sub"></div>
             <div class="basis">올해 MQL 연락처의 MQL 진입 → 첫 통화까지 평균 시간. 스코어링별 컨택시간 대비 비율은 스코어링 확정 후 적용</div>
+            <div class="more">근거 목록 보기 ›</div>
         </div>
-        <div class="kpi-card green">
+        <div class="kpi-card green" data-kpi="D2" onclick="openKpiModal('D2', this)" title="클릭하면 근거 목록">
             <div class="label">D2. MQL 통화 연결률 (연락처)</div>
             <div class="value" id="kpi-d2">-</div>
             <div class="sub" id="kpi-d2-sub"></div>
             <div class="basis">올해 MQL 연락처 중 MQL 이후 '연결됨' 통화가 있는 연락처 ÷ 올해 MQL 연락처</div>
+            <div class="more">근거 목록 보기 ›</div>
+        </div>
+    </div>
+    <div class="tmodal-bg" id="kpi-modal" onclick="if (event.target === this) closeKpiModal()">
+        <div class="tmodal">
+            <div class="tmodal-head"><h3 id="km-title"></h3><span id="km-sub" style="color:var(--text-muted); font-size:13px"></span>
+                <button class="x" onclick="closeKpiModal()">닫기 ✕</button></div>
+            <div class="kpi-modal-tools">
+                <button class="mql-filter-btn active" data-km="hit" onclick="setKpiModalFilter('hit')"></button>
+                <button class="mql-filter-btn" data-km="all" onclick="setKpiModalFilter('all')"></button>
+                <select id="km-owner" onchange="kpiModal.owner = this.value; renderKpiModal()" style="border:1px solid var(--border); border-radius:6px; padding:6px 8px; font-size:13px"></select>
+                <input id="km-q" type="search" placeholder="이름·회사·담당자 검색" oninput="renderKpiModal()">
+                <span class="note" id="km-note"></span>
+            </div>
+            <table id="km-table"></table>
         </div>
     </div>
 
@@ -1549,6 +1593,112 @@ async function loadSummary() {
 }
 
 // ── 2027 KPI S1~S4·D1·D2 (선택 연도) ──
+let kpiSalesData = null;
+const kpiModal = { code: null, filter: 'hit', owner: '' };
+// 지표별 팝업 설정: 분자 필터 이름, 전체 이름, 목록, 분자 판단, 표 머리글, 행
+const KPI_MODAL = {
+    S1: { title: 'S1. 고객 전환율 근거', hit: '수주 회사', all: '딜 생성 회사 전체', list: k => k.details.companies, isHit: r => r.won,
+          note: '올해 AE 딜이 생긴 회사 · 초록 줄 = 올해 딜이 지금 Closed Won' },
+    S3: { title: 'S3. 4~7단계 전환율 근거', hit: '4~7단계 회사', all: '딜 생성 회사 전체', list: k => k.details.companies, isHit: r => r.adv,
+          note: '올해 AE 딜이 생긴 회사 · 초록 줄 = 올해 딜이 지금 Opportunity~Closed Won' },
+    S2: { title: 'S2. 평균 세일즈 사이클 근거', hit: '0일 처리 딜', all: 'Closed Won 전체', list: k => k.details.won_deals, isHit: r => r.clamped, defaultAll: true,
+          note: '올해 마감된 AE Closed Won 딜 · 마감일이 생성일보다 빠른 딜은 0일' },
+    S4: { title: 'S4. 가중 파이프라인 근거', hit: '금액 있는 딜', all: '진행 중 딜 전체', list: k => k.details.open_deals, isHit: r => r.amount > 0,
+          note: 'AE 파이프라인 진행 중 딜 · 가중 금액 큰 순' },
+    D1: { title: 'D1. MQL 첫 연락 시간 근거', hit: '통화한 MQL', all: 'MQL 전체', list: k => k.details.mqls, isHit: r => r.first_call,
+          note: '올해 MQL 연락처 · MQL 진입 이후 통화만 셉니다' },
+    D2: { title: 'D2. MQL 통화 연결률 근거', hit: '연결된 MQL', all: 'MQL 전체', list: k => k.details.mqls, isHit: r => r.connected > 0,
+          note: "올해 MQL 연락처 · MQL 이후 '연결됨' 통화가 1건 이상이면 분자" },
+};
+function openKpiModal(code, anchor, owner) {
+    const k = kpiSalesData;
+    if (!k || !k.details) return;
+    const cfg = KPI_MODAL[code];
+    kpiModal.code = code;
+    kpiModal.owner = owner || '';
+    const sel = document.getElementById('km-owner');
+    const isS = code[0] === 'S';
+    sel.style.display = isS ? '' : 'none';
+    if (isS) {
+        sel.innerHTML = '<option value="">담당자 전체</option>' + (k.by_owner || []).map(o => `<option value="${esc(o.owner)}">${esc(o.owner)}</option>`).join('');
+        sel.value = kpiModal.owner;
+    }
+    kpiModal.filter = cfg.defaultAll ? 'all' : 'hit';
+    document.getElementById('km-q').value = '';
+    document.getElementById('km-title').textContent = cfg.title;
+    document.getElementById('km-note').textContent = cfg.note;
+    renderKpiModal();
+    const bg = document.getElementById('kpi-modal');
+    bg.style.height = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight) + 'px';
+    const y = anchor ? anchor.getBoundingClientRect().top + window.scrollY : window.scrollY + 60;
+    bg.querySelector('.tmodal').style.top = Math.max(20, y - 120) + 'px';
+    bg.classList.add('open');
+}
+function closeKpiModal() { document.getElementById('kpi-modal').classList.remove('open'); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeKpiModal(); });
+function setKpiModalFilter(f) { kpiModal.filter = f; renderKpiModal(); }
+function renderKpiModal() {
+    const k = kpiSalesData, code = kpiModal.code, cfg = KPI_MODAL[code];
+    if (!k || !cfg) return;
+    const own = code[0] === 'S' ? kpiModal.owner : '';
+    const all = (cfg.list(k) || []).filter(r => !own || (r.owner || '(담당자 없음)') === own), hits = all.filter(cfg.isHit);
+    document.querySelectorAll('#kpi-modal [data-km]').forEach(b => {
+        b.classList.toggle('active', b.dataset.km === kpiModal.filter);
+        b.textContent = b.dataset.km === 'hit' ? `${cfg.hit} ${fmt(hits.length)}` : `${cfg.all} ${fmt(all.length)}`;
+    });
+    const q = document.getElementById('km-q').value.trim().toLowerCase();
+    let rows = kpiModal.filter === 'hit' ? hits : all;
+    if (q) rows = rows.filter(r => JSON.stringify(r).toLowerCase().includes(q));
+    const pid = k.portal_id;
+    const link = (type, id, text) => id ? `<a target="_blank" rel="noopener" href="https://app.hubspot.com/contacts/${pid}/record/${type}/${encodeURIComponent(id)}">${esc(text)}</a>` : esc(text);
+    const yes = (b, t) => b ? `<span class="tag">${t}</span>` : '<span class="tag no">-</span>';
+    let head, body;
+    if (code === 'S1' || code === 'S3') {
+        head = `<th>회사</th><th>담당자</th><th>올해 딜 (단계 · 담당자 · 생성일)</th><th>가장 높은 단계</th><th>${code === 'S1' ? '수주' : '4~7단계'}</th>`;
+        body = r => `<td>${r.company_id ? link('0-2', r.company_id, r.name) : esc(r.name)}</td><td>${esc(r.owner || '-')}</td>`
+            + `<td>${r.deals.map(d => `<div>${link('0-3', d.id, d.name || '(이름 없음)')} <span class="deal-line">${esc(d.stage)} · ${esc(d.owner || '-')} · ${d.created || ''}</span></div>`).join('')}</td>`
+            + `<td>${esc(r.top_stage)}</td><td>${yes(cfg.isHit(r), code === 'S1' ? 'Won' : '포함')}</td>`;
+    } else if (code === 'S2') {
+        head = '<th>딜카드</th><th>담당자</th><th>생성일</th><th>마감일</th><th class="num">소요일</th>';
+        body = r => `<td>${link('0-3', r.id, r.name || '(이름 없음)')}</td><td>${esc(r.owner || '-')}</td><td>${r.created}</td><td>${r.closed}</td>`
+            + `<td class="num">${r.days}일${r.clamped ? ' <span class="tag no">0일 처리</span>' : ''}</td>`;
+    } else if (code === 'S4') {
+        head = '<th>딜카드</th><th>담당자</th><th>단계</th><th class="num">금액</th><th class="num">확률</th><th class="num">가중 금액</th>';
+        body = r => `<td>${link('0-3', r.id, r.name || '(이름 없음)')}</td><td>${esc(r.owner || '-')}</td><td>${esc(r.stage)}</td>`
+            + `<td class="num">${fmtM(r.amount)}</td><td class="num">${r.prob}%</td><td class="num"><b>${fmtM(r.weighted)}</b></td>`;
+    } else {
+        head = '<th>연락처</th><th>회사</th><th>MQL 진입</th><th>첫 통화</th><th class="num">걸린 시간</th><th class="num">통화</th><th class="num">연결됨</th>';
+        body = r => `<td>${link('0-1', r.id, r.name)}</td><td>${esc(r.company || '-')}</td><td>${r.mql_at || '-'}</td><td>${r.first_call || '<span style="color:var(--text-muted)">통화 없음</span>'}</td>`
+            + `<td class="num">${r.hours == null ? '-' : r.hours + '시간'}</td><td class="num">${r.calls}</td><td class="num">${r.connected ? `<b style="color:#15803d">${r.connected}</b>` : 0}</td>`;
+    }
+    const cols = (head.match(/<th/g) || []).length;
+    let sum = '';
+    if (code === 'S4') sum = `${fmt(rows.length)}건 · 가중 합계 ${fmtM(rows.reduce((a, r) => a + r.weighted, 0))}`;
+    else if (code === 'S2') sum = `${fmt(rows.length)}건 · 평균 ${rows.length ? (rows.reduce((a, r) => a + r.days, 0) / rows.length).toFixed(1) : '-'}일`;
+    else if (code === 'D1') { const h = rows.filter(r => r.hours != null); sum = `${fmt(rows.length)}명 · 통화한 ${fmt(h.length)}명 평균 ${h.length ? (h.reduce((a, r) => a + r.hours, 0) / h.length).toFixed(1) : '-'}시간`; }
+    else sum = `${fmt(rows.length)}${code === 'D2' ? '명' : '곳'}`;
+    document.getElementById('km-sub').textContent = `${k.year}년${own ? ' · ' + own : ''} · 표시 ${sum}`;
+    document.getElementById('km-table').innerHTML = `<thead><tr>${head}</tr></thead><tbody>`
+        + (rows.length ? rows.map(r => `<tr class="${cfg.isHit(r) ? 'hit' : ''}">${body(r)}</tr>`).join('') : `<tr><td class="empty" colspan="${cols}">없음</td></tr>`)
+        + '</tbody>';
+}
+
+function renderKpiOwnerTable(k) {
+    const el = document.getElementById('kpi-owner-table');
+    if (!el) return;
+    const pctTxt = v => v == null ? '-' : `${v}%`;
+    const cell = (code, owner, main, sub) => `<td class="c" onclick="openKpiModal('${code}', this, ${owner == null ? "''" : `'${esc(owner).replace(/'/g, "\\'")}'`})">${main}<span class="s">${sub}</span></td>`;
+    const row = (o, name, cls) => `<tr class="${cls || ''}"><td class="l">${name}</td>`
+        + cell('S1', o.owner, pctTxt(o.S1.value), `${fmt(o.S1.num)}/${fmt(o.S1.den)}곳`)
+        + cell('S2', o.owner, o.S2.value == null ? '-' : `${o.S2.value}일`, `${fmt(o.S2.num)}건`)
+        + cell('S3', o.owner, pctTxt(o.S3.value), `${fmt(o.S3.num)}/${fmt(o.S3.den)}곳`)
+        + cell('S4', o.owner, fmtM(o.S4.value), `${fmt(o.S4.num)}건`) + '</tr>';
+    const list = k.by_owner || [];
+    el.innerHTML = '<thead><tr><th>담당자</th><th>S1. 고객 전환율</th><th>S2. 평균 세일즈 사이클</th><th>S3. 4~7단계 전환율</th><th>S4. 가중 파이프라인</th></tr></thead><tbody>'
+        + list.map(o => row(o, `<span class="deal-card-owner" style="${ownerTagCss(o.owner)}">${esc(o.owner)}</span>`)).join('')
+        + row({ owner: null, S1: k.S1, S2: k.S2, S3: k.S3, S4: k.S4 }, '전체', 'total') + '</tbody>';
+}
+
 async function loadKpiSales() {
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
     let k;
@@ -1557,6 +1707,7 @@ async function loadKpiSales() {
         k = await res.json();
     } catch (e) { return; }
     if (!k || !k.S1) return;
+    kpiSalesData = k;
     const pctTxt = v => v == null ? '-' : `${v}%`;
     set('kpi27-year', `${k.year}년 기준 · 내부 계정·제외 회사 빼고 셉니다`);
     set('kpi-s1', pctTxt(k.S1.value));
@@ -1567,6 +1718,7 @@ async function loadKpiSales() {
     set('kpi-s3-sub', `4~7단계 회사 ${fmt(k.S3.num)}곳 / 딜 생성 회사 ${fmt(k.S3.den)}곳`);
     set('kpi-s4', fmtM(k.S4.value));
     set('kpi-s4-sub', `AE 진행 중 딜 ${fmt(k.S4.num)}건`);
+    renderKpiOwnerTable(k);
     if (!k.call_links_synced) {
         ['kpi-d1', 'kpi-d2'].forEach(id => set(id, '-'));
         ['kpi-d1-sub', 'kpi-d2-sub'].forEach(id => set(id, '통화-연락처 연결 동기화 후 표시됩니다'));
