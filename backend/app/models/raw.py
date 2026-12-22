@@ -223,6 +223,22 @@ class RawDealCompany(Base):
     )
 
 
+class RawCallContact(Base):
+    """Raw Layer - 통화 ↔ 연락처 연결 (HubSpot associations v4).
+
+    KPI D1(첫 연락 시간)·D2(MQL 연결률) 계산용. 동기화 때마다 전체를 새로 받아 교체한다.
+    """
+
+    __tablename__ = "raw_call_contacts"
+
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
+    call_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    contact_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    synced_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
 RAW_MODEL_MAP = {
     "deals": RawDeal,
     "contacts": RawContact,

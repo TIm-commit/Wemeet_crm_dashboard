@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import SessionLocal
 from app.hubspot.client import HubSpotClient
-from app.models.raw import RAW_MODEL_MAP, RawDeal, RawDealCompany, RawDealContact, RawDealStageHistory
+from app.models.raw import RAW_MODEL_MAP, RawCall, RawCallContact, RawDeal, RawDealCompany, RawDealContact, RawDealStageHistory
 from app.models.sync_metadata import SyncMetadata
 
 logger = logging.getLogger(__name__)
@@ -342,6 +342,42 @@ async def sync_deal_contact_associations() -> dict[str, Any]:
         meta.last_error = str(e)[:2000]
         db.commit()
         logger.exception("[deal_contacts] 연결 동기화 실패: %s", e)
+        raise
+    finally:
+        db.close()
+
+
+async def sync_call_contact_associations() -> dict[str, Any]:
+    """통화 ↔ 연락처 연결을 HubSpot에서 전체 다시 받아 raw_call_contacts를 교체 (KPI D1·D2용)."""
+    db = SessionLocal()
+    meta = _get_or_create_metadata(db, "call_contacts")
+    started = datetime.now(timezone.utc)
+    try:
+        call_ids = [
+            r[0] for r in db.query(RawCall.hs_object_id)
+            .filter(RawCall.is_archived == False)  # noqa: E712
+            .all()
+        ]
+        pairs = set(await HubSpotClient().get_call_contact_associations(call_ids))
+        db.query(RawCallContact).delete()
+        db.bulk_insert_mappings(
+            RawCallContact,
+            [{"call_id": c, "contact_id": p, "synced_at": started} for c, p in pairs],
+        )
+        meta.status = "idle"
+        meta.last_successful_sync_at = started
+        meta.last_sync_count = len(pairs)
+        meta.last_error = None
+        db.commit()
+        logger.info("[call_contacts] 통화 %d건, 연결 %d건 저장", len(call_ids), len(pairs))
+        return {"object_type": "call_contacts", "calls": len(call_ids), "links": len(pairs)}
+    except Exception as e:
+        db.rollback()
+        meta = _get_or_create_metadata(db, "call_contacts")
+        meta.status = "failed"
+        meta.last_error = str(e)[:2000]
+        db.commit()
+        logger.exception("[call_contacts] 연결 동기화 실패: %s", e)
         raise
     finally:
         db.close()

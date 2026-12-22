@@ -85,7 +85,7 @@ from app.db.base import Base
 from app.db.session import engine, SessionLocal
 Base.metadata.create_all(bind=engine)
 
-from app.sync.engine import incremental_sync, sync_deal_contact_associations, sync_deal_stage_history
+from app.sync.engine import incremental_sync, sync_call_contact_associations, sync_deal_contact_associations, sync_deal_stage_history
 from app.services.transform import run_full_transform
 from app.auth import verify_password
 from app.models.raw import RawDeal
@@ -359,6 +359,11 @@ def run_sync():
             loop.run_until_complete(sync_deal_stage_history())
         except Exception as e:
             st.warning(f"딜 단계 이력: {str(e)[:150]}")
+        progress.progress(0.89, text="통화-연락처 연결 동기화 중...")
+        try:
+            loop.run_until_complete(sync_call_contact_associations())
+        except Exception as e:
+            st.warning(f"통화-연락처 연결: {str(e)[:150]}")
         progress.progress(0.9, text="데이터 변환 중...")
         run_full_transform()
         progress.progress(1.0, text="모든 데이터가 반영되었습니다")
@@ -372,9 +377,9 @@ raw_count = db.query(RawDeal).count()
 from app.models.sync_metadata import SyncMetadata
 # 연결 정보·단계 이력처럼 나중에 추가된 동기화 항목이 한 번도 실행되지 않았으면 자동 동기화
 _link_synced = db.query(SyncMetadata).filter(
-    SyncMetadata.object_type.in_(["deal_contacts", "deal_companies", "deal_stage_history"]),
+    SyncMetadata.object_type.in_(["deal_contacts", "deal_companies", "deal_stage_history", "call_contacts"]),
     SyncMetadata.last_successful_sync_at.isnot(None),
-).count() >= 3
+).count() >= 4
 db.close()
 
 token = os.environ.get("HUBSPOT_ACCESS_TOKEN", "")
@@ -429,7 +434,7 @@ try:
         get_deal_board,
     )
     from app.api.marketing import (
-        marketing_summary, daily_leads, monthly_leads, mql_leads, mql_raw, channel_leads,
+        marketing_summary, daily_leads, monthly_leads, mql_leads, mql_raw, channel_leads, kpi_sales,
         weekly_activity, owner_activity_breakdown, uncontacted_leads,
     )
     st.session_state.pop("_import_retry", None)
@@ -483,6 +488,7 @@ try:
         api_data[f"/api/dashboard/marketing/channel-leads?year={year}"] = channel_leads(year_month=None, year=year, db=db)
         api_data[f"/api/dashboard/marketing/mql-leads?year={year}"] = mql_leads(year=year, month=None, db=db)
         api_data[f"/api/dashboard/marketing/mql-raw?year={year}"] = mql_raw(year=year, db=db)
+        api_data[f"/api/dashboard/marketing/kpi-sales?year={year}"] = kpi_sales(year=year, db=db)
 
     # 필터 파라미터 조합용 추가 데이터
     for year in [datetime.now().year, datetime.now().year - 1]:

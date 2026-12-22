@@ -120,6 +120,15 @@
         .kpi-grid.three { grid-template-columns: repeat(3, 1fr); margin-bottom: 16px; }
         .kpi-grid.three + .kpi-grid.three { margin-bottom: 24px; }
         .kpi-grid.four { grid-template-columns: repeat(4, 1fr); }
+        /* 2027 KPI (KPI지표 시트 S·D 항목) */
+        .kpi27-head { display:flex; align-items:baseline; gap:10px; margin: 4px 0 10px; }
+        .kpi27-head h3 { font-size:15px; font-weight:700; margin:0; }
+        .kpi27-head span { font-size:12px; color:var(--text-muted); }
+        .kpi-grid.kpi27 { margin-bottom: 12px; }
+        .kpi-grid.kpi27 .kpi-card { padding: 16px 18px; }
+        .kpi-grid.kpi27 .kpi-card .value { font-size: 26px; }
+        .kpi-grid.kpi27 .kpi-card .basis { font-size: 11px; color: var(--text-muted); margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); line-height: 1.5; }
+        .kpi-grid.kpi27:last-of-type { margin-bottom: 24px; }
         .kpi-card.bg-gray { background: #f1f5f9; }
         .kpi-card.kpi-link { cursor: pointer; transition: box-shadow .15s, transform .15s; }
         .kpi-card.kpi-link:hover { box-shadow: 0 4px 14px rgba(147, 51, 234, .25); transform: translateY(-1px); }
@@ -583,6 +592,49 @@
             <div class="label">가중 파이프라인</div>
             <div class="value" id="kpi-weighted">-</div>
             <div class="sub" id="kpi-weighted-sub"></div>
+        </div>
+    </div>
+
+    <!-- 2027 KPI: 구글 시트 'KPI지표' 1번 항목 S1~S4·D1·D2 (기준은 backend/app/api/marketing.py kpi_sales 주석) -->
+    <div class="kpi27-head"><h3>2027 KPI 지표</h3><span id="kpi27-year"></span></div>
+    <div class="kpi-grid four kpi27">
+        <div class="kpi-card green">
+            <div class="label">S1. 고객 전환율 (회사)</div>
+            <div class="value" id="kpi-s1">-</div>
+            <div class="sub" id="kpi-s1-sub"></div>
+            <div class="basis">올해 딜이 생긴 회사 중 올해 딜이 지금 Closed Won인 회사 ÷ 올해 딜이 생긴 회사</div>
+        </div>
+        <div class="kpi-card blue">
+            <div class="label">S2. 평균 세일즈 사이클</div>
+            <div class="value" id="kpi-s2">-</div>
+            <div class="sub" id="kpi-s2-sub"></div>
+            <div class="basis">올해 마감된 Closed Won 딜의 (마감일 - 생성일) 평균. 마감일이 생성일보다 빠르면 0일</div>
+        </div>
+        <div class="kpi-card amber">
+            <div class="label">S3. 4~7단계 전환율 (회사)</div>
+            <div class="value" id="kpi-s3">-</div>
+            <div class="sub" id="kpi-s3-sub"></div>
+            <div class="basis">올해 딜이 생긴 회사 중 올해 딜이 지금 4~7단계(Opportunity~Closed Won)인 회사 ÷ 올해 딜이 생긴 회사</div>
+        </div>
+        <div class="kpi-card purple">
+            <div class="label">S4. 가중 파이프라인</div>
+            <div class="value" id="kpi-s4">-</div>
+            <div class="sub" id="kpi-s4-sub"></div>
+            <div class="basis">AE 파이프라인 진행 중 딜의 금액 × 단계 확률 합계 (현재 시점)</div>
+        </div>
+    </div>
+    <div class="kpi-grid four kpi27">
+        <div class="kpi-card blue">
+            <div class="label">D1. MQL 첫 연락 시간</div>
+            <div class="value" id="kpi-d1">-</div>
+            <div class="sub" id="kpi-d1-sub"></div>
+            <div class="basis">올해 MQL 연락처의 MQL 진입 → 첫 통화까지 평균 시간. 스코어링별 컨택시간 대비 비율은 스코어링 확정 후 적용</div>
+        </div>
+        <div class="kpi-card green">
+            <div class="label">D2. MQL 통화 연결률 (연락처)</div>
+            <div class="value" id="kpi-d2">-</div>
+            <div class="sub" id="kpi-d2-sub"></div>
+            <div class="basis">올해 MQL 연락처 중 MQL 이후 '연결됨' 통화가 있는 연락처 ÷ 올해 MQL 연락처</div>
         </div>
     </div>
 
@@ -1407,6 +1459,7 @@ async function init() {
     await loadFilters();
     await Promise.all([
         loadSummary(),
+        loadKpiSales(),
         loadMonthlyRevenue(),
         loadOwnerPerformance(),
         loadPipelineFunnel(),
@@ -1450,6 +1503,7 @@ function applyFilters() {
     currentYear = parseInt(document.getElementById('filter-year').value) || new Date().getFullYear();
     if (currentTab === 'marketing') { loadMarketingTab(); return; }
     if (currentTab === 'mqlraw') { loadMqlRaw(); return; }
+    loadKpiSales();
     loadMonthlyRevenue();
     loadOwnerPerformance();
     loadPipelineFunnel();
@@ -1469,7 +1523,7 @@ async function loadSummary() {
     document.getElementById('kpi-pipeline').textContent = fmtM(d.total_pipeline);
     document.getElementById('kpi-pipeline-sub').textContent = `${d.open_deals}건 진행중`;
     document.getElementById('kpi-weighted').textContent = fmtM(d.total_weighted_pipeline);
-    document.getElementById('kpi-weighted-sub').textContent = '확률 가중치 적용';
+    document.getElementById('kpi-weighted-sub').textContent = 'AE 파이프라인 · 단계 확률 적용';
 
     if (d.last_sync_at) {
         const dt = new Date(d.last_sync_at);
@@ -1492,6 +1546,36 @@ async function loadSummary() {
     // 매출 WoW
     const ytdSub = document.getElementById('kpi-ytd-sub');
     ytdSub.innerHTML = `${PERIOD.yearLabel} · ${d.ytd_deals}건 ${growthBadge(g.wow_won)}<span style="font-size:10px;color:var(--text-muted)"> WoW</span>`;
+}
+
+// ── 2027 KPI S1~S4·D1·D2 (선택 연도) ──
+async function loadKpiSales() {
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    let k;
+    try {
+        const res = await fetch(API + `/api/dashboard/marketing/kpi-sales?year=${currentYear}`);
+        k = await res.json();
+    } catch (e) { return; }
+    if (!k || !k.S1) return;
+    const pctTxt = v => v == null ? '-' : `${v}%`;
+    set('kpi27-year', `${k.year}년 기준 · 내부 계정·제외 회사 빼고 셉니다`);
+    set('kpi-s1', pctTxt(k.S1.value));
+    set('kpi-s1-sub', `수주 회사 ${fmt(k.S1.num)}곳 / 딜 생성 회사 ${fmt(k.S1.den)}곳`);
+    set('kpi-s2', k.S2.value == null ? '-' : `${k.S2.value}일`);
+    set('kpi-s2-sub', `${k.year}년 마감 Closed Won ${fmt(k.S2.num)}건`);
+    set('kpi-s3', pctTxt(k.S3.value));
+    set('kpi-s3-sub', `4~7단계 회사 ${fmt(k.S3.num)}곳 / 딜 생성 회사 ${fmt(k.S3.den)}곳`);
+    set('kpi-s4', fmtM(k.S4.value));
+    set('kpi-s4-sub', `AE 진행 중 딜 ${fmt(k.S4.num)}건`);
+    if (!k.call_links_synced) {
+        ['kpi-d1', 'kpi-d2'].forEach(id => set(id, '-'));
+        ['kpi-d1-sub', 'kpi-d2-sub'].forEach(id => set(id, '통화-연락처 연결 동기화 후 표시됩니다'));
+        return;
+    }
+    set('kpi-d1', k.D1.value == null ? '-' : `${k.D1.value}시간`);
+    set('kpi-d1-sub', `통화한 MQL ${fmt(k.D1.num)}명 / MQL ${fmt(k.D1.den)}명`);
+    set('kpi-d2', pctTxt(k.D2.value));
+    set('kpi-d2-sub', `연결된 MQL ${fmt(k.D2.num)}명 / MQL ${fmt(k.D2.den)}명 · 참고: 통화 기준 ${pctTxt(k.D2.call_rate)} (${fmt(k.D2.calls_connected)}/${fmt(k.D2.calls)}건)`);
 }
 
 // ── Weekly New Deals (지난주 신규 거래) ──

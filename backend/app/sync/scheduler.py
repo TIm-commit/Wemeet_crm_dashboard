@@ -32,6 +32,10 @@ async def sync_and_transform(object_type: str):
             await sync_deal_contact_associations()
             await sync_deal_stage_history()
             fetched = max(fetched, 1)  # 연결 변경 반영 위해 Transform 실행
+        # 통화 동기화 때마다 통화 ↔ 연락처 연결 갱신 (KPI D1·D2)
+        if object_type == "calls":
+            from app.sync.engine import sync_call_contact_associations
+            await sync_call_contact_associations()
 
         # 새 데이터가 있을 때만 Transform 실행 (불필요한 연산 방지)
         if fetched > 0:

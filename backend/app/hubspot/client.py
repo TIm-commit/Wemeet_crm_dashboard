@@ -229,6 +229,22 @@ class HubSpotClient:
                 logger.info("[deal_contacts] batch %d-%d: 누적 연결 %d건", i, i + len(chunk), len(pairs))
         return pairs
 
+    async def get_call_contact_associations(self, call_ids: list[int]) -> list[tuple[int, int]]:
+        """통화 ID 목록 → (call_id, contact_id) 연결 목록. associations v4 batch read (1,000건 단위)."""
+        url = f"{self.base_url}/crm/v4/associations/calls/contacts/batch/read"
+        pairs: list[tuple[int, int]] = []
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            for i in range(0, len(call_ids), 1000):
+                chunk = call_ids[i:i + 1000]
+                body = {"inputs": [{"id": str(c)} for c in chunk]}
+                data = await self._request_with_retry(client, "POST", url, json=body)
+                for r in data.get("results", []):
+                    call_id = int(r["from"]["id"])
+                    for t in r.get("to", []):
+                        pairs.append((call_id, int(t["toObjectId"])))
+                logger.info("[call_contacts] batch %d-%d: 누적 연결 %d건", i, i + len(chunk), len(pairs))
+        return pairs
+
     async def get_deal_company_associations(self, deal_ids: list[int]) -> list[tuple[int, int, bool, int]]:
         """딜 ID 목록 → (deal_id, company_id, 대표 회사 여부, 응답 순서) 목록. associations v4 batch read."""
         url = f"{self.base_url}/crm/v4/associations/deals/companies/batch/read"

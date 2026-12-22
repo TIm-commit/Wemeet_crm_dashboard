@@ -252,10 +252,11 @@ def aggregate_potential_revenue(db: Session) -> int:
     """
     db.execute(text("DELETE FROM mart_owner_potential_revenue"))
 
-    # 미결 거래 = is_closed가 False이거나 None
+    # 미결 거래 = is_closed가 False이거나 None, AE 파이프라인만 (KPI S4 기준, Archive 제외)
     open_deals = (
         db.query(StgDeal)
         .filter((StgDeal.is_closed == False) | (StgDeal.is_closed.is_(None)))
+        .filter(StgDeal.pipeline_code == "1949790931")
         .all()
     )
 
@@ -272,7 +273,8 @@ def aggregate_potential_revenue(db: Session) -> int:
         year, owner, product, stage = key
         total = sum(float(d.amount or 0) for d in deals)
         weighted = sum(
-            float(d.amount or 0) * float(d.deal_probability or 0) / 100
+            # hs_deal_stage_probability는 0~1 값이라 100으로 나누지 않는다
+            float(d.amount or 0) * float(d.deal_probability or 0)
             for d in deals
         )
 

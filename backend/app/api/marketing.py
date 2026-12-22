@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.lookups import HUBSPOT_PORTAL_ID, LIFECYCLE_LABEL_MAP, TEAM_OWNERS
 from app.models.mart import MartDailyLeads, MartOwnerActivity, MartUncontactedLead
-from app.models.raw import RawCompany, RawContact, RawDeal, RawDealCompany, RawDealContact
+from app.models.raw import RawCall, RawCallContact, RawCompany, RawContact, RawDeal, RawDealCompany, RawDealContact
 from app.models.staging import StgContact, StgDeal
 from app.models.sync_metadata import SyncMetadata
 from app.services.transform import contact_deal_counts
@@ -424,6 +424,91 @@ def monthly_leads(
         "m3_by_path": path_rates,
         "unknown_company_mql": 0,  # 새 기준에서는 회사 없는 MQL도 1명 = 1곳으로 센다
         **_deal_link_status(db),
+    }
+
+
+# ─── 2027 KPI (구글 시트 'KPI지표' 1번 항목) S1~S4·D1·D2 ────────────────────────
+# - S1: 올해 AE 딜이 생긴 회사 중 올해 딜이 지금 Closed Won인 회사 ÷ 올해 AE 딜이 생긴 회사
+# - S2: 올해(KST) 마감된 AE Closed Won 딜의 평균 소요일 (마감일 - 생성일, 음수는 0일 = HubSpot days_to_close)
+# - S3: 올해 딜이 생긴 회사 중 올해 딜이 지금 4~7단계(Opportunity·Proposal·Negotiation·Closed Won)인 회사 ÷ 올해 딜이 생긴 회사
+# - S4: AE 파이프라인 진행 중 딜의 금액 × 단계 확률(0~1) 합계 (현재 시점)
+# - D1: 올해 MQL 연락처의 MQL 진입 → 그 뒤 첫 통화까지 평균 시간 (스코어링별 컨택시간 기준은 스코어링 확정 후 적용)
+# - D2: 올해 MQL 연락처 중 MQL 이후 '연결됨' 통화가 있는 연락처 ÷ 올해 MQL 연락처
+STAGE_CLOSED_WON = "3086037740"
+STAGES_4_TO_7 = {"3086037736", "3086037738", "3086037739", "3086037740"}
+CALL_CONNECTED = "f240bbac-87c9-4f6e-bf70-924b57d47db7"
+
+
+@router.get("/marketing/kpi-sales")
+def kpi_sales(
+    year: int | None = Query(None),
+    db: Session = Depends(get_db),
+):
+    """2027 KPI S1·S2·S3·S4·D1·D2 (기준은 바로 위 주석)."""
+    target_year = year or datetime.now(KST).year
+    ds = _kpi_dataset(db, target_year)
+    deal_key = {did: d["key"] for did, d in ds["deals"].items()}
+
+    # 딜 상태 (AE 파이프라인)
+    s4_sum, s4_count = 0.0, 0
+    won_days: list[float] = []
+    year_companies: dict[str, dict] = {}
+    for did, stage, created, closed, amount, prob, is_closed in db.query(
+        RawDeal.hs_object_id, RawDeal.dealstage, RawDeal.createdate, RawDeal.closedate,
+        RawDeal.amount, RawDeal.hs_deal_stage_probability, RawDeal.hs_is_closed,
+    ).filter(RawDeal.is_archived == False, RawDeal.pipeline == AE_PIPELINE_ID):  # noqa: E712
+        c_kst, cl_kst = _to_kst(created), _to_kst(closed)
+        if not is_closed:
+            if amount:
+                s4_sum += float(amount) * float(prob or 0)
+            s4_count += 1
+        if stage == STAGE_CLOSED_WON and cl_kst and cl_kst.year == target_year and c_kst:
+            won_days.append(max(0.0, (cl_kst - c_kst).total_seconds() / 86400))
+        if c_kst and c_kst.year == target_year:
+            co = year_companies.setdefault(deal_key.get(did, f"D{did}"), {"won": False, "adv": False})
+            co["won"] |= stage == STAGE_CLOSED_WON
+            co["adv"] |= stage in STAGES_4_TO_7
+
+    n_co = len(year_companies)
+    s1_num = sum(1 for c in year_companies.values() if c["won"])
+    s3_num = sum(1 for c in year_companies.values() if c["adv"])
+
+    # 통화 (MQL 연락처에 연결된 통화)
+    mql_at = {m["id"]: m["mql_at"] for m in ds["mqls"]}
+    calls_by_contact: dict[int, list] = {}
+    if mql_at:
+        for cid, ts, disp in (
+            db.query(RawCallContact.contact_id, RawCall.hs_timestamp, RawCall.hs_call_disposition)
+            .join(RawCall, RawCall.hs_object_id == RawCallContact.call_id)
+            .filter(RawCall.is_archived == False)  # noqa: E712
+        ):
+            if cid in mql_at:
+                t = _to_kst(ts)
+                if t and t >= mql_at[cid]:
+                    calls_by_contact.setdefault(cid, []).append((t, disp))
+    d1_hours = [
+        (min(t for t, _ in lst) - mql_at[cid]).total_seconds() / 3600
+        for cid, lst in calls_by_contact.items()
+    ]
+    d2_num = sum(1 for lst in calls_by_contact.values() if any(d == CALL_CONNECTED for _, d in lst))
+    calls_all = sum(len(lst) for lst in calls_by_contact.values())
+    calls_conn = sum(1 for lst in calls_by_contact.values() for _, d in lst if d == CALL_CONNECTED)
+    link_meta = db.query(SyncMetadata).filter_by(object_type="call_contacts").first()
+
+    def pct(n, d):
+        return round(n / d * 100, 1) if d else None
+
+    return {
+        "year": target_year,
+        "S1": {"value": pct(s1_num, n_co), "num": s1_num, "den": n_co},
+        "S2": {"value": round(sum(won_days) / len(won_days), 1) if won_days else None, "num": len(won_days)},
+        "S3": {"value": pct(s3_num, n_co), "num": s3_num, "den": n_co},
+        "S4": {"value": round(s4_sum), "num": s4_count},
+        "D1": {"value": round(sum(d1_hours) / len(d1_hours), 1) if d1_hours else None,
+               "num": len(d1_hours), "den": len(mql_at)},
+        "D2": {"value": pct(d2_num, len(mql_at)), "num": d2_num, "den": len(mql_at),
+               "call_rate": pct(calls_conn, calls_all), "calls": calls_all, "calls_connected": calls_conn},
+        "call_links_synced": bool(link_meta and link_meta.last_successful_sync_at),
     }
 
 
