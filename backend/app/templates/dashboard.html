@@ -676,6 +676,7 @@
                 <button class="mql-filter-btn" data-km="all" onclick="setKpiModalFilter('all')"></button>
                 <select id="km-owner" onchange="kpiModal.owner = this.value; renderKpiModal()" style="border:1px solid var(--border); border-radius:6px; padding:6px 8px; font-size:13px"></select>
                 <input id="km-q" type="search" placeholder="이름·회사·담당자 검색" oninput="renderKpiModal()">
+                <button class="mql-filter-btn" id="km-xlsx" onclick="downloadKpiModal()" style="background:#16a34a; border-color:#16a34a; color:#fff">⬇ 엑셀 다운로드</button>
                 <span class="note" id="km-note"></span>
             </div>
             <table id="km-table"></table>
@@ -1649,6 +1650,7 @@ function renderKpiModal() {
     const q = document.getElementById('km-q').value.trim().toLowerCase();
     let rows = kpiModal.filter === 'hit' ? hits : all;
     if (q) rows = rows.filter(r => JSON.stringify(r).toLowerCase().includes(q));
+    kpiModal.rows = rows;
     const pid = k.portal_id;
     const link = (type, id, text) => id ? `<a target="_blank" rel="noopener" href="https://app.hubspot.com/contacts/${pid}/record/${type}/${encodeURIComponent(id)}">${esc(text)}</a>` : esc(text);
     const yes = (b, t) => b ? `<span class="tag">${t}</span>` : '<span class="tag no">-</span>';
@@ -1697,6 +1699,61 @@ function renderKpiOwnerTable(k) {
     el.innerHTML = '<thead><tr><th>담당자</th><th>S1. 고객 전환율</th><th>S2. 평균 세일즈 사이클</th><th>S3. 4~7단계 전환율</th><th>S4. 가중 파이프라인</th></tr></thead><tbody>'
         + list.map(o => row(o, `<span class="deal-card-owner" style="${ownerTagCss(o.owner)}">${esc(o.owner)}</span>`)).join('')
         + row({ owner: null, S1: k.S1, S2: k.S2, S3: k.S3, S4: k.S4 }, '전체', 'total') + '</tbody>';
+}
+
+// 팝업에 지금 보이는 목록(분자/전체·담당자·검색 반영)을 엑셀(.xlsx)로 저장
+function kpiExportRows(code, rows, isHit) {
+    if (code === 'S1' || code === 'S3') {
+        const out = [];
+        rows.forEach(r => r.deals.forEach((d, i) => out.push({
+            '회사': r.name, '회사 ID': r.company_id || '', '담당자(회사)': r.owner || '',
+            [code === 'S1' ? '수주(분자)' : '4~7단계(분자)']: isHit(r) ? 'O' : '', '가장 높은 단계': r.top_stage,
+            '딜카드': d.name, '딜 ID': d.id, '딜 단계': d.stage, '딜 담당자': d.owner || '', '딜 생성일': d.created || '',
+        })));
+        return out;
+    }
+    if (code === 'S2') return rows.map(r => ({ '딜카드': r.name, '딜 ID': r.id, '담당자': r.owner || '', '생성일': r.created,
+        '마감일': r.closed, '소요일': r.days, '0일 처리': r.clamped ? 'O' : '' }));
+    if (code === 'S4') return rows.map(r => ({ '딜카드': r.name, '딜 ID': r.id, '담당자': r.owner || '', '단계': r.stage,
+        '금액(원)': r.amount, '확률(%)': r.prob, '가중 금액(원)': Math.round(r.weighted) }));
+    return rows.map(r => ({ '연락처': r.name, '연락처 ID': r.id, '회사': r.company || '', 'MQL 진입': r.mql_at || '',
+        '첫 통화': r.first_call || '', '걸린 시간(시간)': r.hours == null ? '' : r.hours, 'MQL 이후 통화 수': r.calls,
+        "'연결됨' 통화 수": r.connected, [code === 'D1' ? '통화함(분자)' : '연결됨(분자)']: isHit(r) ? 'O' : '' }));
+}
+function loadSheetJs() {
+    if (window.XLSX) return Promise.resolve();
+    return new Promise((ok, fail) => {
+        const sc = document.createElement('script');
+        sc.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+        sc.onload = ok; sc.onerror = () => fail(new Error('엑셀 라이브러리를 불러오지 못했습니다'));
+        document.head.appendChild(sc);
+    });
+}
+async function downloadKpiModal() {
+    const k = kpiSalesData, code = kpiModal.code, cfg = KPI_MODAL[code];
+    if (!k || !cfg) return;
+    const btn = document.getElementById('km-xlsx'), label = btn.textContent;
+    btn.textContent = '만드는 중...'; btn.disabled = true;
+    try {
+        await loadSheetJs();
+        const data = kpiExportRows(code, kpiModal.rows || [], cfg.isHit);
+        const ws = data.length ? XLSX.utils.json_to_sheet(data) : XLSX.utils.aoa_to_sheet([['없음']]);
+        if (data.length) ws['!cols'] = Object.keys(data[0]).map(h => ({ wch: Math.min(40, Math.max(h.length * 2 + 2, ...data.slice(0, 200).map(r => String(r[h] ?? '').length + 2))) }));
+        const info = [['지표', cfg.title.replace(' 근거', '')], ['기준 연도', k.year], ['보기', kpiModal.filter === 'hit' ? cfg.hit : cfg.all],
+            ['담당자', (code[0] === 'S' && kpiModal.owner) || '전체'], ['검색어', document.getElementById('km-q').value.trim() || '-'],
+            ['산출 기준', cfg.note], ['행 수', data.length], ['내려받은 시각', new Date().toLocaleString('ko-KR')]];
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, '근거 목록');
+        const wi = XLSX.utils.aoa_to_sheet(info); wi['!cols'] = [{ wch: 14 }, { wch: 60 }];
+        XLSX.utils.book_append_sheet(wb, wi, '조건');
+        const part = [code, cfg.title.replace(/^[SD]\d\. /, '').replace(' 근거', '').replace(/\s+/g, ''), k.year,
+            kpiModal.filter === 'hit' ? cfg.hit.replace(/\s+/g, '') : '전체', code[0] === 'S' ? kpiModal.owner : ''].filter(Boolean);
+        XLSX.writeFile(wb, part.join('_') + '.xlsx');
+    } catch (e) {
+        alert('엑셀 다운로드 실패: ' + e.message);
+    } finally {
+        btn.textContent = label; btn.disabled = false;
+    }
 }
 
 async function loadKpiSales() {
