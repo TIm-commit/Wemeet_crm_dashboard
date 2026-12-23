@@ -2705,7 +2705,7 @@ function renderRevDashboard(d, company) {
     // 제품별 월 거래처 수: 전사통합 '실적 / 거래처수' 행 (엑셀 값 그대로). 열은 위 매출표와 같게 맞춤
     const custRows = (company && company.rows || []).filter(r => r.kind === '실적' && r.metric === '거래처수' && r.product);
     const custOf = p => custRows.find(r => r.product === p) || custRows.find(r => productKey(r.product) && productKey(r.product) === productKey(p));
-    const nM = m.rows.length, lastIdx = last >= 0 ? last : nM - 1;
+    const nM = m.rows.length;
     const cnt = v => (v == null ? null : Math.round(v));
     const ccell = (v, prev) => {
         if (!v) return `<td class="muted">-</td>`;
@@ -2715,19 +2715,23 @@ function renderRevDashboard(d, company) {
         return `<td class="${d > 0 ? 'up' : d < 0 ? 'down' : ''}" data-tip="${tip}">${fmt(v)}</td>`;
     };
     const ctot = Array(nM).fill(0);
-    // 마지막 열: 1월~최근 매출 월까지의 월평균 거래처 수 (거래처 수는 월끼리 더할 수 없으므로 합계 대신)
-    const avg = vals => { const xs = vals.slice(0, lastIdx + 1).map(v => v || 0); const a = xs.reduce((x, y) => x + y, 0) / (xs.length || 1); return a ? a.toFixed(1) : '-'; };
-    let ch = '<colgroup><col style="width:150px">' + m.rows.map(() => '<col>').join('') + '<col style="width:100px"></colgroup>'
-           + '<thead><tr><th>제품</th>' + m.rows.map(r => `<th>${esc(r.month)}</th>`).join('') + `<th class="sum" title="1월~${esc(m.rows[lastIdx] ? m.rows[lastIdx].month : '')} 월평균">월평균</th></tr></thead><tbody>`;
+    // 마지막 열: 그해 net 고객사수 = '전사통합' 시트 거래처수 행의 연도 '합계' 열 값 (2026년 블록은 AS열)
+    let netTot = 0, netAny = false;
+    const netCell = v => v == null ? '<td class="sum muted">-</td>' : `<td class="sum">${fmt(v)}</td>`;
+    let ch = '<colgroup><col style="width:150px">' + m.rows.map(() => '<col>').join('') + '<col style="width:150px"></colgroup>'
+           + '<thead><tr><th>제품</th>' + m.rows.map(r => `<th>${esc(r.month)}</th>`).join('')
+           + `<th class="sum" style="text-transform:none" title="'전사통합' 시트 거래처수 행의 ${year}년 합계 열 값">${year}년 net 고객사수</th></tr></thead><tbody>`;
     products.forEach(p => {
         const row = custOf(p), ym = row && row.years[String(year)];
         const vals = m.rows.map((_, i) => cnt(ym && ym.months ? ym.months[i] : null));
         vals.forEach((v, i) => ctot[i] += v || 0);
+        const net = cnt(ym ? ym.total : null);
+        if (net != null) { netTot += net; netAny = true; }
         ch += `<tr><td class="l"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${revColor(p)};margin-right:6px"></span>${esc(p)}</td>`
-            + vals.map((v, i) => ccell(v, i ? vals[i - 1] : null)).join('') + `<td class="sum">${avg(vals)}</td></tr>`;
+            + vals.map((v, i) => ccell(v, i ? vals[i - 1] : null)).join('') + netCell(net) + '</tr>';
     });
     ch += '<tr class="total"><td class="l" title="고객사가 여러 제품을 쓰면 제품마다 셈">합계 (제품별 합)</td>' + ctot.map((v, i) => ccell(v, i ? ctot[i - 1] : null)).join('')
-        + `<td class="sum">${avg(ctot)}</td></tr></tbody>`;
+        + netCell(netAny ? netTot : null) + '</tr></tbody>';
     const custTable = document.getElementById('rev-cust-table');
     if (!custTable.dataset.tipBound) {  // 클릭하면 말풍선 고정, 다른 곳을 누르면 닫힘
         custTable.dataset.tipBound = '1';
